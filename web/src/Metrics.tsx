@@ -1,0 +1,55 @@
+import { COMPARISON, type Content, type FillMetric } from './types'
+
+const Missing = ({ needs }: { needs: string }) => <><td>not available</td><td>Needs {needs}.</td></>
+
+export function Metrics({ metrics }: { metrics: Content['metrics'] }) {
+  const { fill_rate, slippage, timing, market_benchmark } = metrics.orders
+  const waits = [['Sending to first fill', timing.sent_time_to_first_fill], ['Decision to first fill', timing.decision_time_to_first_fill]] as const
+  return (
+    <section>
+      <h2>Metrics</h2>
+      <Fills title="Venue fills" rows={metrics.venue_fills} />
+      <Fills title="Own log fills" rows={metrics.own_fills} />
+      <h3>Orders</h3>
+      <table>
+        <thead><tr><th>Metric</th><th>Value</th><th>Basis</th></tr></thead>
+        <tbody>
+          {'needs' in fill_rate ? <tr><td>Fill rate</td><Missing needs={fill_rate.needs as string} /></tr>
+            : Object.entries(fill_rate).flatMap(([comparison, rows]) => rows.map((r) => (
+              <tr key={comparison + r.instrument}><td>Fill rate, {r.instrument}</td><td>{r.rate ?? 'not available'}</td>
+                <td>{COMPARISON[comparison]!.title}, {r.orders} orders, {r.executed} of {r.ordered}</td></tr>)))}
+          {'needs' in slippage ? <tr><td>Slippage</td><Missing needs={slippage.needs} /></tr>
+            : slippage.map((r) => <tr key={r.instrument}><td>Slippage, {r.instrument}</td><td>{r.basis_points} basis points</td>
+              <td>{r.orders} orders, cost {r.cost_in_quote_currency} in the quote currency. Positive is worse than the decision price.</td></tr>)}
+          {waits.map(([label, wait]) => (
+            <tr key={label}><td>{label}</td>
+              {wait.available ? <><td>{wait.milliseconds.median} ms median</td><td>{wait.orders} orders, {wait.milliseconds.smallest} to {wait.milliseconds.largest} ms, between two clocks</td></>
+                : <Missing needs={wait.needs} />}</tr>))}
+          <tr><td>Cost against a market benchmark</td><Missing needs={market_benchmark.needs} /></tr>
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Fills({ title, rows }: { title: string; rows: FillMetric[] }) {
+  if (!rows.length) return null
+  return (
+    <>
+      <h3>{title}</h3>
+      <table>
+        <thead><tr><th>Instrument</th><th>Side</th><th>Fills</th><th>Quantity</th><th>Average price</th><th>Value</th><th>Fees of both sides</th></tr></thead>
+        <tbody>
+          {rows.flatMap((row) => (['buy', 'sell'] as const).filter((side) => row[side]).map((side, index) => (
+            <tr key={row.instrument + side}>
+              <td>{row.instrument}</td><td>{side}</td><td>{row[side]!.fills}</td><td>{row[side]!.quantity}</td>
+              <td>{row[side]!.average_price}</td><td>{row[side]!.notional}</td>
+              <td>{index === 0 && (row.fees.by_currency.map((f) => `${f.amount} ${f.currency ?? '(currency not in the file)'}`).join(', ') || 'not available')}
+                {index === 0 && row.fees.by_currency.length > 0 && row.fees.fills_without_fee > 0 && `, without ${row.fees.fills_without_fee} fills that give no fee`}</td>
+            </tr>
+          )))}
+        </tbody>
+      </table>
+    </>
+  )
+}

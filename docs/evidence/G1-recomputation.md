@@ -1,0 +1,36 @@
+# G1: recomputation by independent code
+
+Question: does a second program, written without seeing the product, get the same results?
+
+Answer: yes, on 160 invented cases and for the rules it covers. Repeat it with
+
+```sh
+python3 tests/recompute/independent.py tests/recompute/synthetic-inputs-2.json results.json
+python3 tests/recompute/compare.py results.json tests/recompute/synthetic-inputs-2.json
+```
+
+`tests/recompute/independent.py` was written by OpenAI Codex from `tests/recompute/RULES.md`, `docs/OWN-LOG.md` and invented cases alone. It worked in a folder with nothing else in it, without network and without access to other folders. Both were tested before the run, and again with the permissions the run really had. Its code was read before it was run here, and it is included unchanged. All records are synthetic.
+
+## Second run, 2026-12-26, this program
+On 80 new cases, made to exercise the rules written down after the first run, the core states 6,422 facts: findings, quantities, values, averages, fees, fill rates, slippage and timing.
+
+- 73 of 80 cases agreed in every statement.
+- The 7 others differed only in the notation of one field. The core wrote a difference in the fee currency without the amount, the rules ask for amount and currency. The core was corrected.
+- Now all 80 cases agree, and so do the 80 cases of the first run (6,264 facts) and 2,000 further random cases. The test suite repeats the two sets of 80.
+
+## First run, 2026-12-26, an earlier program
+- 62 of 80 cases agreed in every statement.
+- The 18 others had one common cause: the written rules did not say how contradicting fills are treated. No difference was an error of the second program.
+
+Writing the rules down, the comparison, and a note by the second program led to three errors in the core. All are corrected, each with a test worked out by hand:
+
+| Error | What happened |
+|---|---|
+| False "missing" | Own fills that name their order only through the client identifier were not counted for it |
+| False "conflict" | Contradicting copies of a fill that name only the client identifier made their order look overfilled. Now "ambiguous" |
+| False "match" | A buy order whose fills are sells matched if the quantities added up. Now "conflict" |
+
+## Not covered
+- What `RULES.md` leaves out: several accounts, events, several rows for one order, contradicting venue fills, rejected orders, one client identifier with several orders, unit and time zone hints, files that stop the import. Only the product's own tests cover these. A separate audit before publication found two errors there, both corrected: a complete log of one account was taken as proof for another, and an event of one instrument could change an order of another.
+- `RULES.md` was written by the author of the core. A wrong understanding of a venue would be in both programs.
+- Known and left as it is: two contradicting rows of an own log, of which only one names the order, are not recognized as contradicting.

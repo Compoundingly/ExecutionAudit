@@ -1,0 +1,28 @@
+name: Venue adapter
+description: Request or offer support for an exchange, broker or protocol.
+body:
+  - type: input
+    id: venue
+    attributes:
+      label: Venue and product (spot, perpetuals, stocks)
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Link to the venue's public documentation of the export or API
+    validations:
+      required: true
+  - type: textarea
+    id: fields
+    attributes:
+      label: Column or field names, with units and time zone
+      description: Names only. Never paste rows from a real account.
+  - type: dropdown
+    id: role
+    attributes:
+      label: I would like to
+      options:
+        - request it
+        - build it
+        - test it with my own files on my own device

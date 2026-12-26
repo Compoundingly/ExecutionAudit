@@ -1,0 +1,17 @@
+name: Feature idea
+description: Something the product should help you find out.
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to find out about your trades?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+  - type: textarea
+    id: data
+    attributes:
+      label: Which records would it need?

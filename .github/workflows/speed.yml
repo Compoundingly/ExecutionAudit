@@ -1,0 +1,30 @@
+name: speed
+
+# R3: measures the built app in real browsers. Runs only when the measurement or this file changes.
+on:
+  push:
+    paths:
+      - web/bench/**
+      - .github/workflows/speed.yml
+
+permissions:
+  contents: read
+
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        engine: [chromium, firefox]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build
+      - run: node bench/speed.mjs ${{ matrix.engine }} 5

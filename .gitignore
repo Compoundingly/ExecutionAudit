@@ -1,0 +1,14 @@
+# Never commit real trading records or anything derived from one account
+/private/
+/local-data/
+*.local.*
+.env*
+node_modules/
+dist/
+dist-leak/
+web/public/pyodide/
+__pycache__/
+*.pyc
+.venv/
+test-results/
+playwright-report/

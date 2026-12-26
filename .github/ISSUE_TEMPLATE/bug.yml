@@ -1,0 +1,29 @@
+name: Bug or wrong result
+description: Something fails, or a finding or number is wrong.
+body:
+  - type: markdown
+    attributes:
+      value: "**Do not attach real trading records.** Use a small synthetic example with invented numbers."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps and a synthetic example
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, browser and operating system
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Data
+      options:
+        - label: Everything here is synthetic and contains no account identifiers or credentials.
+          required: true

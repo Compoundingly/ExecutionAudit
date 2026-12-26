@@ -1,0 +1,125 @@
+# Rules for an independent recomputation
+
+This page describes the calculations completely enough to program them again without seeing the product's code (see `docs/evidence/G1-recomputation.md`). If a sentence can be read in two ways, that is a finding: write it down, choose one reading and say which.
+
+Not covered here: events, several rows for one order, contradicting venue fills, identical fills without a trade identifier, unit and time zone hints, and files that stop the import. The product's own tests cover those.
+
+## Input
+`synthetic-inputs.json` holds `cases`. Each case has a `name`, `files` (file name to the file's text) and `complete` (file name to a period, may be empty). Everything is invented.
+
+Row numbers: in a CSV file the header is row 1 and the first record is row 2. In a JSON list the first record is row 1. Refer to a record as `file name:row`.
+
+| File | Side | Records |
+|---|---|---|
+| `kraken.csv` | venue | one fill per row: `txid` trade identifier, `ordertxid` order identifier, `pair` instrument, `time` in UTC, `type` side, `price`, `vol` quantity, `fee` with an unknown currency |
+| `fills.json` | venue | fills: `tid` trade identifier, `oid` order identifier, `cloid` client identifier or null, `coin` instrument, `side` B is buy and A is sell, `px` price, `sz` quantity, `time` in milliseconds since 1970 UTC, `fee`, `feeToken` currency, `crossed` true is taker and false is maker |
+| `orders.json` | venue | `order` with `oid`, `cloid`, `coin`, `side`, `limitPx`, `origSz` quantity, `sz` remaining quantity, `timestamp` creation time, `reduceOnly`; beside it `status` and `statusTimestamp`, the time of that status |
+| `own.csv` | own log | see `OWN-LOG.md`. `record` says whether the row is a fill or an order. An empty cell means "not given" |
+
+Status: `filled` is filled, `canceled` is cancelled, `open` is open. Filled and cancelled are final, open is not. In the own log the words are `filled`, `cancelled`, `open`.
+
+All records belong to one venue and one account. Every own order has an order identifier or a client identifier, and no two own orders mean the same venue order. The instrument names agree. Two records are only ever linked inside the same instrument.
+
+Use exact decimal arithmetic. Only a division is rounded: to 16 significant digits, half to even.
+
+## Copies
+Two fills of one side with a trade identifier that agree in every field are copies. Keep the one with the lowest row and leave the others out of everything, including the output. The own log has no copies of orders.
+
+Fills of one side that have the same trade identifier, order identifier (as written, or both without) and buy or sell side but differ in another field contradict each other. None of them is trusted: they still get their finding under F1 to F4, but O3 calls their order `ambiguous`, and they are left out of `fills` under Numbers.
+
+## When a file proves absence
+The tolerance is 5 seconds. A file proves absence of a fill at time t if it has a period for fills and start + 5 s <= t <= end - 5 s. The same holds for orders.
+- `complete` states a period. It counts for fills if the file has fills, and for orders if it has orders.
+- `fills.json` without a stated period has the period from its earliest to its latest fill.
+- Any other file without a stated period proves nothing.
+
+## The same number, written with fewer decimals
+"Agree" for price, quantity, limit price and remaining quantity means: equal, or all of the following.
+- The decimals of a file for a field are the largest number of digits after the point, as written, among its records of that kind (fill or order) and instrument. Take the smaller value d of the two files.
+- The smaller of the two absolute values is not zero, and its digits before the point plus d are at least 5. (For a value below 1, digits before the point is 0 for 0.5, -1 for 0.05 and so on.)
+- The two values differ by less than one unit of decimal d, and at least one of them has no digits beyond decimal d.
+
+## Order identifier of a record
+A record's order identifier if given. Otherwise, if it has a client identifier, every order identifier that appears together with that client identifier in any record of any file of the case. Exactly one is a certain identifier. None or several is not.
+
+## Comparing fills: `own_log_against_venue`
+Only if both sides have fills. Every fill that is not a copy ends in exactly one finding.
+
+**F1.** An own fill with a trade identifier is linked to the venue fill with that identifier.
+- Exactly one own fill claims the venue fill: outcome `match`, or `conflict` if there is a difference. Differences: `price`, `quantity` if they do not agree; `side`, `order_id`, `client_id`, `liquidity` if both are given and differ; `time` if more than 5 s apart; and the fee, see below.
+- Several own fills claim it: each of them is `ambiguous` under F3, and so is the venue fill, unless F2 takes it.
+- No such venue fill: F4.
+
+**F2.** Own fills without a trade identifier but with a certain order identifier are taken together per order. The other side is all venue fills of that order that are not linked under F1.
+- There are none: F4 for each own fill.
+- The sums of quantity differ: difference `quantity`. `conflict` if the side with less proves absence at the time of every fill of the side with more, otherwise `not_covered`. Nothing else is compared.
+- The sums are equal: compare the sums of price times quantity. If they differ, compare the quantity-weighted average prices, each rounded as above. Let d be the largest number of decimals of the own log's fill prices for this instrument. `average price` differs if the averages are apart by one unit of decimal d or more, or if the digits before the point of the venue's average plus d are below 5. Also compare `side`, and the fee. `conflict` if anything differs, otherwise `match`.
+
+**Fee.** Compared only if every fill on both sides has a fee, and each side has a single, known currency. Different currencies: difference `fee_currency`. Otherwise the sums must be exactly equal: difference `fee`.
+
+**F3.** An own fill without a trade identifier and without a certain order identifier is `ambiguous`. Every venue fill of the same instrument and side, at most 5 s away, that is not linked under F1 and not taken under F2 is `ambiguous` too, once, in a finding of its own.
+
+**F4.** Every remaining fill: `missing` if the other side proves absence at its time, otherwise `not_covered`.
+
+In a finding `left` holds own fills and `right` venue fills. An ambiguous own fill has an empty `right`, an ambiguous venue fill an empty `left`.
+
+## Comparing orders: `own_log_against_venue`
+Only if both sides have orders.
+
+**O1.** An own order with an order identifier means the venue order with that identifier. Without one, it means the venue orders whose identifier is among those found through its client identifier. One such order: `match` or `conflict`. Several: `ambiguous`, with only the own order. Differences: `quantity`, `limit_price` if both are given and do not agree; `side`; `reduce_only` if both are given and differ; if both states are final, `status`, and `remaining` if the own log gives it and it does not agree; `time` if the creation times are more than 5 s apart.
+
+**O2.** An own order that means no venue order, and a venue order that no own order means: `missing` if the other side proves absence of orders at its creation time, otherwise `not_covered`.
+
+## Quantity of an order against its fills
+**O3.** Done for three pairs:
+
+| Comparison | Orders | Fills | Only if |
+|---|---|---|---|
+| `venue_against_itself` | venue | venue | both exist |
+| `own_log_against_itself` | own | own | both exist |
+| `own_log_against_venue` | own, except those that O1 linked or called ambiguous | venue | both exist |
+
+The fills of an order are those with the same certain order identifier. If the order has no certain identifier the outcome is `ambiguous`; in the own log against itself, an order with only a client identifier that leads to no order identifier takes the own fills with that client identifier instead. Let F be the sum of the fills and E the order's quantity minus its remaining quantity. Take the first line that applies:
+- Some of the fills contradict each other, see Copies: `ambiguous`, no difference, empty `right`.
+- Not all fills are on the order's buy or sell side: `conflict`, difference `side` (order's side, the fills' sides joined as in F2).
+1. F is above the order's quantity: `conflict`, difference `quantity` (order's quantity, F).
+2. The status is not final or not given: `not_covered`.
+3. The remaining quantity is not given: `match` if F equals the order's quantity, otherwise `not_covered`.
+4. E equals F: `match`.
+5. In all following lines the difference is `executed quantity` (E, F). E is below F: `conflict`.
+6. The file with the fills does not prove absence of fills at both the creation time and the status time of the order, or there is no status time: `not_covered`.
+7. The order is known to be reduce-only: `not_covered`.
+8. Among the fills on the same side of the comparison there is one of the order's instrument and buy or sell side, without a certain order identifier, not earlier than 5 s before the creation time and not later than 5 s after the status time: `ambiguous`. Leave aside a fill that has a client identifier leading to no order identifier, if the order has a different client identifier.
+9. No fills: `missing`. Otherwise `conflict`.
+
+`left` holds the order, `right` its fills. If the order has no certain identifier, `right` is empty.
+
+**O4.** `venue_against_itself`, if the venue has orders and fills: for each order identifier found in fills but not in the order list, one `not_covered` finding with an empty `left` and all those fills in `right`.
+
+## Numbers
+Per side and instrument, over all fills that are not copies and do not contradict each other: for buys and for sells the number of `fills`, the sum of `quantity`, the sum of price times quantity as `notional`, and `average_price`, the second divided by the first. `null` if there are none, also for an instrument whose fills all contradict each other. `fees` is the sum per currency, `null` as the name of an unknown currency. Fills without a fee are not counted as zero, they are simply absent.
+
+Orders with an O3 outcome of `match` are "checked".
+- `fill_rate` per comparison and instrument, over checked orders with a final status: number of `orders`, sum of their quantity as `ordered`, sum of their fills as `executed`, `rate` = executed divided by ordered.
+- For slippage and timing, use pairs of an own order and venue fills: checked own orders of `own_log_against_venue`, and own orders that O1 linked to a venue order that is checked in `venue_against_itself`, with that venue order's fills.
+- `slippage` per instrument, over pairs with fills and a decision price: `cost` = sum over orders of the value of the fills minus decision price times filled quantity, with the sign turned for sells, so that positive is worse. `basis_points` = cost times 10,000 divided by the sum of decision price times filled quantity.
+- `sent_to_first_fill`, over pairs with fills and a sent time, all instruments together: number of `orders`, and `smallest`, `median` and `largest` time in milliseconds from the sent time to the earliest fill. With an even number the median is the lower of the two middle values.
+
+## Output
+One JSON object: case name to
+
+```json
+{
+  "findings": [
+    {"rule": "F1", "comparison": "own_log_against_venue", "outcome": "conflict",
+     "left": ["own.csv:6"], "right": ["kraken.csv:4"], "differences": [["price", "101.3", "101.2"]]}
+  ],
+  "fills": {"venue": {"SYNUSD": {"buy": {"fills": 1, "quantity": "2", "notional": "201", "average_price": "100.5"}, "sell": null,
+                                 "fees": [["0.32", null]]}}, "own": {}},
+  "fill_rate": {"own_log_against_venue": {"SYNUSD": {"orders": 1, "ordered": "2", "executed": "2", "rate": "1"}}},
+  "slippage": {"SYNUSD": {"orders": 1, "cost": "0.2", "basis_points": "9.9601593625498"}},
+  "sent_to_first_fill": {"orders": 1, "smallest": "300", "median": "300", "largest": "300"}
+}
+```
+
+`match` findings are listed too. The order of findings, of rows and of differences does not matter. Numbers are texts in plain notation without needless zeros. In `differences` the own log's value, or the order's, comes first; times are written like `2026-01-05T10:15:00.04Z`, yes and no as `true` and `false`, and a status as its own file writes it. A fee difference is written as amount, space, currency. `side` in F2 joins several sides with `/`, in alphabetical order. A side without fills is `{}`, a comparison without checked final orders is left out, and `slippage` and `sent_to_first_fill` are `null` if there is nothing to report. The values in this example are invented and belong to no case.

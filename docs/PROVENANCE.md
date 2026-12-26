@@ -1,0 +1,32 @@
+# Provenance
+
+Where everything in this repository comes from. Add a line in the same pull request that brings something in.
+
+| Item | Source | Terms |
+|---|---|---|
+| Specification, code, tests, evidence scripts | Written for this project by Compoundingly with Claude, from public documentation | Apache-2.0 |
+| Reduce-only behaviour in R1 | own measurement on public records | Apache-2.0 |
+| `LICENSE` | Apache Software Foundation text | as published |
+| Hyperliquid record fields, statuses and limits | public API documentation of the venue, pages "Info endpoint" and "Subscriptions", read 2026-12-26 | facts only, no text copied |
+| Kraken export columns | Kraken support page "Trades History FAQ"; layout seen in a public test file, not copied. Not yet checked against a current export | facts only |
+| Files in `examples/` and all test data, `tests/recompute/synthetic-inputs*.json` included | invented for this project | Apache-2.0 |
+| Backpack record fields | public third-party copy of the API description | facts only, to be confirmed against the official documentation |
+| Binance and Interactive Brokers columns | public third-party parsers and examples, no code copied | facts only |
+| `tests/recompute/independent.py` | written by OpenAI Codex for this project, from `tests/recompute/RULES.md`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
+
+Build dependency: `actions/checkout` by GitHub, MIT, pinned to a commit. Community files and `tools/` were written for this project.
+
+Runtime dependencies of the browser app, unchanged from the npm registry and pinned with hashes in `web/package-lock.json`. The core and the command line have none.
+
+| Package | Version | License | Why |
+|---|---|---|---|
+| pyodide, with CPython and its standard library | 314.0.8 | MPL-2.0; Python PSF-2.0 | runs the core in the browser |
+| react, react-dom, scheduler | 19.3.1, 19.3.1, 0.28.0 | MIT | interface |
+
+Pyodide's npm package also lists `ws` and `@types/emscripten` (both MIT); the app does not ship them.
+
+Build and test only: TypeScript 7.1.2 (Apache-2.0), Vite 8.4.6 (MIT), Playwright 1.63.0 (Apache-2.0), React type definitions (MIT). Their transitive packages carry MIT, ISC, BSD-3-Clause, Apache-2.0 or MPL-2.0 according to the lock file. Install scripts are switched off.
+
+General verification ideas in `docs/SPEC.md` (state guarantees and assumptions openly, tie them to checks, keep the trusted part small) were considered after reading the public readme pages of `aeyakovenko/percolator` and `aeyakovenko/percolator-lean`, both Apache-2.0. No text, code, terms or structure were taken.
+
+No file here comes from a private repository.

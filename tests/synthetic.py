@@ -1,0 +1,84 @@
+"""Builders for small synthetic files. Every identifier starts with SYN and every number is invented."""
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from execution_audit import Input, analyze  # noqa: E402
+
+KRAKEN = "txid,ordertxid,pair,time,type,ordertype,price,cost,fee,vol,margin,misc,ledgers"
+OWN = "record,time,instrument,side,quantity,price,order_id,client_order_id,trade_id,status,status_time," \
+      "remaining_quantity,reduce_only,decision_price,sent_time,fee,fee_currency"
+DAY = ("2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z")
+BASE = 1767603600000  # 2026-01-05T09:00:00Z in milliseconds
+
+
+def covers(name):
+    """Marks a test as evidence for a guarantee in docs/SPEC.md. test_guarantees.py checks the marks."""
+    def mark(test):
+        test.guarantees = (*getattr(test, "guarantees", ()), name)
+        return test
+    return mark
+
+
+def kraken(*rows):
+    """Rows of (trade, order, 'HH:MM:SS', side, price, quantity, fee)."""
+    lines = [KRAKEN]
+    for trade, order, time, side, price, quantity, fee in rows:
+        lines.append(f"SYN-{trade},SYN-{order},SYNUSD,2026-01-05 {time},{side},limit,{price},0,{fee},{quantity},0,,")
+    return Input("synthetic-kraken.csv", "\n".join(lines).encode())
+
+
+def own(*rows):
+    """Rows as dictionaries; 'at' is HH:MM:SS on 2026-01-05."""
+    names = OWN.split(",")
+    lines = [OWN]
+    for row in rows:
+        row = {"record": "fill", "instrument": "SYNUSD", "side": "buy", **row}
+        row["time"] = f"2026-01-05T{row.pop('at')}Z"
+        if "ended" in row:
+            row["status_time"] = f"2026-01-05T{row.pop('ended')}Z"
+        for key in ("order_id", "trade_id", "client_order_id"):
+            if row.get(key):
+                row[key] = f"SYN-{row[key]}"
+        assert set(row) <= set(names), row
+        lines.append(",".join(str(row.get(n, "")) for n in names))
+    return Input("synthetic-own-log.csv", "\n".join(lines).encode())
+
+
+def hl_fill(tid, oid, second, sz, px="10", side="B", fee="0.1", token="USDC", **more):
+    return {"coin": "SYN", "px": px, "sz": sz, "side": side, "time": BASE + second * 1000, "oid": oid, "tid": tid,
+            "fee": fee, "feeToken": token, "crossed": True, "startPosition": "0", "dir": "Open Long",
+            "closedPnl": "0", "hash": "SYN", **more}
+
+
+def hl_order(oid, second, original, remaining, status, end, reduce_only=False, **more):
+    order = {"coin": "SYN", "side": "B", "limitPx": "10", "sz": remaining, "oid": oid, "timestamp": BASE + second * 1000,
+             "origSz": original, "reduceOnly": reduce_only, "orderType": "Limit", "tif": "Gtc", "cloid": None, **more}
+    return {"order": order, "status": status, "statusTimestamp": BASE + end * 1000}
+
+
+def as_file(rows):
+    return Input("synthetic-hyperliquid.json", json.dumps(rows).encode())
+
+
+def complete(*inputs, period=DAY):
+    """Settings in which the user states that these files are complete for the synthetic day."""
+    return {"files": {i.sha256: {"complete_from": period[0], "complete_to": period[1]} for i in inputs}}
+
+
+def outcomes(result, comparison="own_log_against_venue"):
+    """Count of (rule, outcome), matches included."""
+    found = {}
+    for f in result.work.findings:
+        if f.comparison == comparison:
+            found[f.rule, f.outcome] = found.get((f.rule, f.outcome), 0) + 1
+    return found
+
+
+def notes(result):
+    return sorted(n["rule"] for n in result.content["notes"])
+
+
+__all__ = ["BASE", "DAY", "Input", "analyze", "as_file", "complete", "covers", "hl_fill", "hl_order", "kraken",
+           "notes", "outcomes", "own"]

@@ -1,0 +1,11 @@
+# Updates arrive as pull requests and are reviewed like any outside contribution.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
