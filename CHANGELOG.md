@@ -27,4 +27,4 @@ Release candidate: 0.1.0rc2. Public previews since 2026-12-26: 0.1.0.dev4, dev5,
 - phone layout: readable tables and larger controls
 
 ### Not proven
-No real website export of Kraken or Backpack and no real phone was tried. The full list: [what version 0.1 does not prove](docs/evidence/NOT-VERIFIED.md).
+One real Backpack website export was imported by its owner. No real Kraken export, no comparison of an own log with a venue's file, both real, and no real phone was tried. The full list: [what version 0.1 does not prove](docs/evidence/NOT-VERIFIED.md).

@@ -11,7 +11,7 @@ You load an exchange export and your own order log in the browser. The app repor
 |---|---|---|
 | Hyperliquid | fills and order history, JSON | invented records, and public records of 106 accounts (108,895 orders, 187,230 fills), the venue's own two lists against each other |
 | Kraken | trades export, CSV | invented records only |
-| Backpack | the website's trades export, CSV; fills and order history as JSON, in the form of the venue's API | invented records only. The venue does not document the columns of the CSV |
+| Backpack | the website's trades export, CSV; fills and order history as JSON, in the form of the venue's API | CSV: one real file, imported by its owner on the owner's computer. This shows that it can be read, not that its numbers were checked against another source. The venue does not document the columns. JSON: invented records only |
 | Your own log | [documented CSV](docs/OWN-LOG.md), or any CSV whose columns you name in the app | invented records only |
 
 In Backpack's CSV, the columns with user, subaccount and client identifiers and the file name never reach a report or saved result; accounts and orders get neutral names. To see only whether a file imports, without any record in the answer: `PYTHONPATH=src python3 -m execution_audit --check FILE`.

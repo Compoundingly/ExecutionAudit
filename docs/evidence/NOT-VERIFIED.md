@@ -6,8 +6,13 @@ Status 2026-12-28, version 0.1.0rc2. This page collects what is open, so that no
 | Requirement | What exists instead |
 |---|---|
 | Import of a real Kraken trades export | Columns from the help page, layout seen in a public test file, invented records |
-| Import of a real Backpack trades export | One real file was tried by its owner, on the owner's computer. The import stopped twice with a question about the system order type, as it should with an unknown word: first at `USER`, then at a documented type in another spelling. This version reads both; the whole file has not been imported yet. Everything else is invented records |
 | An own log compared with a venue's file, both real | Invented records only. The public Hyperliquid records are the venue's own two lists against each other, which is not an independent reconciliation |
+
+## Tried with one real file only
+Backpack's trades export (CSV): one real file, imported by its owner on the owner's computer on 2026-12-28, without network and without permission to write. Before that it stopped twice with a question about the system order type, and version 0.1.0rc2 reads both forms. The import worked, gave the same result twice, and showed no private identifier in the report, the saved result or any row. This does not show
+- that the calculated numbers are right for that file. They were not compared with the venue or another tool
+- that a file of another account, another period or a file that was cut off can be read
+- anything about the browser app or a phone, because the command line was used
 
 ## Backpack's website export: not documented by the venue
 The app asks, says "unknown" or names its basis at these points.

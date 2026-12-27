@@ -11,7 +11,7 @@ You need no account here, no exchange key and no programming. Your files are rea
 | Backpack | your profile, "Settings", "Statements" | export type Trades, then "Download CSV" |
 | Hyperliquid | no website download is supported here | only fills and orders in the JSON form of the public API |
 
-The menus were taken from the exchanges' help pages in December 2026 and may have moved. Neither CSV has been tried with a real file yet. If yours stops with a question, that is a useful result. Do not change the file, and do not open and save it in a spreadsheet program: this can change numbers and times. If you get a ZIP file, unpack it first.
+The menus were taken from the exchanges' help pages in December 2026 and may have moved. One real Backpack CSV was opened successfully so far, and no real Kraken CSV yet. If yours stops with a question, that is a useful result. Do not change the file, and do not open and save it in a spreadsheet program: this can change numbers and times. If you get a ZIP file, unpack it first.
 
 ## 2. Add your own order log, if you have one
 A list your bot or program wrote itself, as CSV. If its columns are unknown, the app asks what each one means. Without an own log you see prices, fees and duplicates, but nothing is compared with a second source.
