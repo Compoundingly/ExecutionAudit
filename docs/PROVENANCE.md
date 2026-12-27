@@ -15,7 +15,7 @@ Where everything in this repository comes from. Add a line in the same pull requ
 | Backpack website export, "Trades" CSV | header line and general form (UTC, plain decimals, `true` and `false`, empty identifiers) read by the owner from one real export, no record passed on; help page "Export Statements" of the venue, read 2026-12-27: fills only, UTC, a row limit with a warning row at the end, the subaccount in the file name | facts only. The venue documents no columns. Not yet compared with a real file beyond the header |
 | Meaning of the client identifier, the system order type and the order identifier of a Backpack fill | public API documentation of the venue, "Get fill history", read 2026-12-27: `clientId` is the client id of the order; `systemOrderType` is the type of system order that triggered the fill, one of six, or null; `orderId` is always given. The fee is described only as the fee charged on the fill, so no meaning is given to a negative one | facts only |
 | Binance, Bybit and Interactive Brokers columns | public third-party parsers and examples, BittyTax (AGPL-3.0) among them, no code copied | facts only |
-| `tests/recompute/independent.py` | written by OpenAI Codex for this project, from `tests/recompute/RULES.md`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
+| `tests/recompute/independent.py`, `independent_backpack.py` | written by OpenAI Codex for this project, from the rules in `tests/recompute/`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
 
 Build dependency: `actions/checkout` by GitHub, MIT, pinned to a commit. Community files and `tools/` were written for this project.
 

@@ -3,7 +3,7 @@
 Until version 1.0, a result can change between versions. A line that begins with **Result** says when this happens.
 
 ## 0.1.0, not released yet
-Public previews since 2026-12-26: 0.1.0.dev4, dev5 and dev6.
+Release candidate: 0.1.0rc1. Public previews since 2026-12-26: 0.1.0.dev4, dev5 and dev6.
 
 ### Reads
 - Kraken trades export (CSV), Hyperliquid fills and order history (JSON), Backpack trades export (CSV), Backpack fills and order history (JSON)
@@ -25,5 +25,5 @@ Public previews since 2026-12-26: 0.1.0.dev4, dev5 and dev6.
 - user, subaccount and client identifiers, and the name of such a file, reach no report, result or message
 - phone layout: readable tables and larger controls
 
-### Not tested
-- a real website export of Kraken or Backpack, and a real phone
+### Not proven
+No real website export of Kraken or Backpack and no real phone was tried. The full list: [what version 0.1 does not prove](docs/evidence/NOT-VERIFIED.md).
