@@ -2,9 +2,9 @@
 
 No dates are promised. What works today is in the [readme](../README.md).
 
-## Before release 0.1
+## Around release 0.1
+Open points and their state: [what version 0.1 does not prove](evidence/NOT-VERIFIED.md).
 - a test of Backpack's website export with a real file
-- a second independent recomputation, of the rules that changed for Backpack
 - no new functions: in a [comparison with a general language model](evidence/G3-language-model.md) on invented files, this tool was not clearly better at finding errors. The test with users has to show whether the same answer every time, and files that stay on the device, are enough
 - a test with real users, and with a current real Kraken export
 

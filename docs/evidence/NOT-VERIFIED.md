@@ -1,0 +1,36 @@
+# What version 0.1 does not prove
+
+Status 2026-12-28, version 0.1.0rc1. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
+
+## Never tried with real data
+| Requirement | What exists instead |
+|---|---|
+| Import of a real Kraken trades export | Columns from the help page, layout seen in a public test file, invented records |
+| Import of a real Backpack trades export | Its owner read the header line and the general form of one real file. Everything else is invented records |
+| An own log compared with a venue's file, both real | Invented records only. The public Hyperliquid records are the venue's own two lists against each other, which is not an independent reconciliation |
+
+## Backpack's website export: not documented by the venue
+The app asks or says "unknown" at these points. No rule depends on a guess.
+- what the columns mean. They are read like the fields of the same name in the venue's API
+- how a system order type is written, and what stands there for an ordinary fill
+- why an order identifier can be empty, and what a negative fee means
+- the text and form of the warning row of a file that was cut off. The recognition is tested on invented rows. A last row that is neither a fill nor a recognized warning stops the import with a question. If the venue cut a file without any warning row, the app could not notice
+
+## Not tried by people or on their devices
+- a real phone, Safari itself, an ordinary laptop, screen readers. Tested are the three browser engines and two phone profiles in continuous integration
+- whether people without programming knowledge understand the result. A test with five people is prepared and follows after a web preview
+- whether anyone uses it more than once
+
+## Not independently checked
+- An independent audit read version 0.1.0.dev3 and found three blocking errors and several smaller ones. All were corrected before publication. A targeted review confirmed the three; the corrections of the smaller ones are checked by the project's own tests only. The code added since then has not been audited by anyone outside its own development: the Backpack readers, the neutral names for accounts and orders, the mapping of columns, and adding files to an earlier result
+- The independent recomputation leaves out what [its page](G1-recomputation.md) lists, among it fills that name no order and fills of a system order
+- The advantage over a general language model in finding errors: [compared, not clear](G3-language-model.md)
+
+## Not tried in operation
+- a rehearsal of the [review rules](../REVIEW.md) with a suspicious test contribution in a disposable environment. It was planned, and no result is recorded
+- the live check against a published web copy. It has run only against the local build
+- a pull request from another account. The settings that should hold it back were read back, and the first genuine outside contribution is the test: before anything is approved, its workflow runs must be waiting and it must not be mergeable by its author
+- speed in the browser since version 0.1.0.dev4, and at any time with a Backpack website export, a mapped log or an earlier result. Natively, an invented Backpack export of 200,000 fills took 6.5 seconds
+
+## Not decided
+- the final name, and the search in the official trademark registers that belongs to it

@@ -1,4 +1,4 @@
-"""The second program in tests/recompute/independent.py must give the core's results on all invented cases."""
+"""The second programs in tests/recompute must give the core's results on all invented cases."""
 import io
 import subprocess
 import sys
@@ -14,10 +14,11 @@ import compare  # noqa: E402
 
 class Recomputation(unittest.TestCase):
     def test_both_programs_agree(self):
-        for name in ("synthetic-inputs.json", "synthetic-inputs-2.json"):
+        for program, name in (("independent.py", "synthetic-inputs.json"), ("independent.py", "synthetic-inputs-2.json"),
+                              ("independent_backpack.py", "synthetic-inputs-3.json")):
             with self.subTest(name), TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as out:
                 results = Path(folder, "results.json")
-                subprocess.run([sys.executable, "-I", FOLDER / "independent.py", FOLDER / name, results], check=True)
+                subprocess.run([sys.executable, "-I", FOLDER / program, FOLDER / name, results], check=True)
                 self.assertEqual(compare.main(results, FOLDER / name), 0, out.getvalue())
 
 

@@ -4,7 +4,7 @@ Checks your own trading records against the exchange's records, and shows the or
 
 You load an exchange export and your own order log in the browser. The app reports which records agree, conflict, are missing, are ambiguous, or are not covered by the files. You can save the result as a report with a hash. The same files and settings give the same hash again. Your files stay on your device.
 
-**Status: early preview, version 0.1.0.dev6.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
+**Status: release candidate 0.1.0rc1, not released.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
 
 ## What it reads
 | Source | Files | Tested on |
@@ -46,11 +46,11 @@ New here? [One-page guide](docs/GUIDE.md): which file to download where, and wha
 ## Why trust a finding
 - The calculation core uses only the Python standard library, exact decimals and no AI.
 - Ten written [guarantees](docs/SPEC.md#guarantees-and-how-they-are-checked) are tied to tests. For each one, the code is broken once on purpose to show that a test notices.
-- A second program, written by another AI model from the rules alone, [gives the same results on 160 invented cases](docs/evidence/G1-recomputation.md). It does not cover every rule.
+- Two programs, written by another AI model from the rules alone, [give the same results on 280 invented cases](docs/evidence/G1-recomputation.md). They do not cover every rule.
 - It has been [compared with a general language model](docs/evidence/G3-language-model.md) on three invented cases. The advantage was not clear: the model, writing its own programs, pointed at every planted error too. Here the answer was the same every time; the model's changed in two cases.
 - Automated tests record the browser's requests, and run the app offline, to show that [records stay on the device](docs/evidence/R4-privacy.md).
 
-What was tested, and what was not, is in [docs/evidence](docs/evidence).
+What was tested is in [docs/evidence](docs/evidence). What this version does not prove is on [one page](docs/evidence/NOT-VERIFIED.md).
 
 ## Take part
 Bug reports, venue adapters and independent checks are welcome: [contributing](CONTRIBUTING.md), [security](SECURITY.md), [specification](docs/SPEC.md), [roadmap](docs/ROADMAP.md). Never attach real trading records.
