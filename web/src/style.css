@@ -19,6 +19,7 @@ button:disabled { opacity: .5; cursor: default; }
 .ask { border-left: 6px solid var(--amber); } .stop { border-left: 6px solid var(--red); }
 p.ask, p.stop { padding-left: .8rem; }
 .row, .save, .pages { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .6rem 0; }
+select { max-width: 100%; }
 select, input[type='date'] { font: inherit; padding: .3rem; border: 1px solid #a9b3c0; border-radius: 6px; background: #fff; color: inherit; }
 table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 th, td { text-align: left; vertical-align: top; padding: .4rem .6rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -35,9 +36,10 @@ summary { cursor: pointer; } summary > span { display: block; } summary strong {
 dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; min-height: 1.2em; }
 .period { border-top: 1px solid var(--line); } .period h3 { overflow-wrap: anywhere; }
 .summary { min-width: 40rem; }
+.since { border-left: 4px solid var(--blue); padding-left: .8rem; margin: .8rem 0; } .since h3 { margin: 0; }
 /* Fingers need more room than a mouse. */
 @media (pointer: coarse) {
-  button, .button, select, input[type='date'], summary { min-height: 44px; }
+  button, .button, select, input[type='date'], input[type='file'], summary { min-height: 44px; }
   .button { display: inline-flex; align-items: center; }
 }
 /* On a phone every row of a wide table becomes a small list with its own labels. */
@@ -51,5 +53,6 @@ dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; font-family:
   .wide td[data-label] { display: flex; gap: .8rem; align-items: center; }
   .wide td[data-label]::before { content: attr(data-label); color: var(--soft); flex: 0 0 8rem; }
   .wide td[data-label]:empty { display: none; }
+  .wide td select { flex: 1; min-width: 0; }
   .wide td:first-child { font-weight: 600; }
 }

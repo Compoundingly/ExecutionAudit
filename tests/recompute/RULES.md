@@ -39,6 +39,14 @@ The tolerance is 5 seconds. A file proves absence of a fill at time t if it has 
 - The smaller of the two absolute values is not zero, and its digits before the point plus d are at least 5. (For a value below 1, digits before the point is 0 for 0.5, -1 for 0.05 and so on.)
 - The two values differ by less than one unit of decimal d, and at least one of them has no digits beyond decimal d.
 
+## Sums
+Added on 2026-12-27; `independent.py` was written before and compares sums exactly. When F2 or O3 compares two sums x and y of quantities, they are the same if they are equal, or if all of the following hold.
+- Each side has its own number of decimals, counted as above: for fills their quantity, for an order the largest of the quantity and, if it is not zero, the remaining quantity that go into its side, or of a stated executed quantity alone. The two numbers of decimals differ. Take the smaller, d.
+- The smaller of the two absolute sums is not zero, and its digits before the point plus d are at least 5.
+- x and y differ by less than n units of decimal d, where n is how many numbers went into the sum on the side with the smaller number of decimals.
+
+F2: with sums that are the same but not equal, each average is taken with its own sum of quantity, and only a distance of one unit of decimal d of the own prices or more is a difference.
+
 ## Order identifier of a record
 A record's order identifier if given. Otherwise, if it has a client identifier, every order identifier that appears together with that client identifier in any record of any file of the case. Exactly one is a certain identifier. None or several is not.
 
@@ -52,8 +60,8 @@ Only if both sides have fills. Every fill that is not a copy ends in exactly one
 
 **F2.** Own fills without a trade identifier but with a certain order identifier are taken together per order. The other side is all venue fills of that order that are not linked under F1.
 - There are none: F4 for each own fill.
-- The sums of quantity differ: difference `quantity`. `conflict` if the side with less proves absence at the time of every fill of the side with more, otherwise `not_covered`. Nothing else is compared.
-- The sums are equal: compare the sums of price times quantity. If they differ, compare the quantity-weighted average prices, each rounded as above. Let d be the largest number of decimals of the own log's fill prices for this instrument. `average price` differs if the averages are apart by one unit of decimal d or more, or if the digits before the point of the venue's average plus d are below 5. Also compare `side`, and the fee. `conflict` if anything differs, otherwise `match`.
+- The sums of quantity are not the same: difference `quantity`. `conflict` if the side with less proves absence at the time of every fill of the side with more, otherwise `not_covered`. Nothing else is compared.
+- The sums are the same: compare the sums of price times quantity. If they differ, compare the quantity-weighted average prices, each rounded as above. Let d be the largest number of decimals of the own log's fill prices for this instrument. `average price` differs if the averages are apart by one unit of decimal d or more, or if the digits before the point of the venue's average plus d are below 5. Also compare `side`, and the fee. `conflict` if anything differs, otherwise `match`.
 
 **Fee.** Compared only if every fill on both sides has a fee, and each side has a single, known currency. Different currencies: difference `fee_currency`. Otherwise the sums must be exactly equal: difference `fee`.
 
@@ -82,10 +90,10 @@ Only if both sides have orders.
 The fills of an order are those with the same certain order identifier. If the order has no certain identifier the outcome is `ambiguous`; in the own log against itself, an order with only a client identifier that leads to no order identifier takes the own fills with that client identifier instead. Let F be the sum of the fills and E the order's quantity minus its remaining quantity. Take the first line that applies:
 - Some of the fills contradict each other, see Copies: `ambiguous`, no difference, empty `right`.
 - Not all fills are on the order's buy or sell side: `conflict`, difference `side` (order's side, the fills' sides joined as in F2).
-1. F is above the order's quantity: `conflict`, difference `quantity` (order's quantity, F).
+1. F is above the order's quantity and not the same: `conflict`, difference `quantity` (order's quantity, F).
 2. The status is not final or not given: `not_covered`.
-3. The remaining quantity is not given: `match` if F equals the order's quantity, otherwise `not_covered`.
-4. E equals F: `match`.
+3. The remaining quantity is not given: `match` if F and the order's quantity are the same, otherwise `not_covered`.
+4. E and F are the same: `match`.
 5. In all following lines the difference is `executed quantity` (E, F). E is below F: `conflict`.
 6. The file with the fills does not prove absence of fills at both the creation time and the status time of the order, or there is no status time: `not_covered`.
 7. The order is known to be reduce-only: `not_covered`.

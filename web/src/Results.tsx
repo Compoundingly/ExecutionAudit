@@ -5,13 +5,19 @@ import { COMPARISON, LABEL, OUTCOMES, type Evidence, type Finding, type Outcome,
 
 type Choice = { comparison: string; records: string; outcome: Outcome }
 const PAGE = 25
+const LAST = { new: 0, changed: 0 }
 
-export function Results(props: { overview: Overview; settings: Settings; onSettings: (settings: Settings) => void }) {
-  const { content, sha256, file_names } = props.overview
+export function Results(props: { overview: Overview; settings: Settings; onSettings: (settings: Settings) => void; onRename: (file: string) => void }) {
+  const { content, sha256, file_names, earlier } = props.overview
+  const [onlyNew, setOnlyNew] = useState(!!earlier)
+  const fresh = (line: { comparison: string; records: string }, outcome: Outcome) => {
+    const found = earlier?.lines.find((l) => l.comparison === line.comparison && l.records === line.records && l.outcome === outcome) ?? LAST
+    return found.new + found.changed
+  }
   const lines = content.summary
   const [choice, setChoice] = useState<Choice | null>(() => {
     for (const outcome of OUTCOMES)
-      for (const line of lines) if (line[outcome]) return { comparison: line.comparison, records: line.records, outcome }
+      for (const line of lines) if (earlier ? fresh(line, outcome) : line[outcome]) return { comparison: line.comparison, records: line.records, outcome }
     return null
   })
   return (
@@ -21,7 +27,22 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
         {!content.independent && (
           <p className="ask">This is not an independent reconciliation. That needs an own log and a venue file.</p>
         )}
+        {content.files.filter((file) => file.cut_off_at_row).map((file) => (
+          <p key={file.sha256} className="ask"><strong>{file_names[file.sha256]} is incomplete.</strong> The venue cut it off at row {file.cut_off_at_row}. It proves no absence.</p>
+        ))}
         {content.not_compared.map((line) => <p key={line}>{line}</p>)}
+        {earlier && (
+          <div className="since">
+            <h3>Since the earlier result</h3>
+            <p>
+              {earlier.added.length ? `Added: ${earlier.added.join(', ')}. ` : 'No file was added. '}
+              {earlier.lines.reduce((sum, l) => sum + l.new, 0)} findings are new, {earlier.lines.reduce((sum, l) => sum + l.changed, 0)} changed,
+              {' '}{earlier.lines.reduce((sum, l) => sum + l.same, 0)} stayed the same{earlier.gone > 0 && `, ${earlier.gone} are gone`}.
+            </p>
+            {earlier.software !== content.software && <p>The earlier result came from version {earlier.software}, this one from {content.software}. A change can also come from that.</p>}
+            <label><input type="checkbox" checked={onlyNew} onChange={(event) => setOnlyNew(event.target.checked)} /> List only findings that are new or changed</label>
+          </div>
+        )}
         {lines.length > 0 && (
           <table className="summary wide">
             <thead><tr><th>Comparison</th>{OUTCOMES.map((o) => <th key={o}>{LABEL[o]}</th>)}</tr></thead>
@@ -34,11 +55,11 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
                     return (
                       <td key={outcome} data-label={LABEL[outcome]}>
                         <button
-                          className={`count ${outcome}`} aria-pressed={active} disabled={!line[outcome]}
+                          className={`count ${outcome}`} aria-pressed={active} disabled={!(onlyNew ? fresh(line, outcome) : line[outcome])}
                           aria-label={`${LABEL[outcome]}: ${line[outcome]}, ${COMPARISON[line.comparison]!.title}, ${line.records}s`}
                           onClick={() => setChoice({ comparison: line.comparison, records: line.records, outcome })}
                         >
-                          {line[outcome].toLocaleString('en')}
+                          {line[outcome].toLocaleString('en')}{fresh(line, outcome) > 0 && ` (${fresh(line, outcome)} new)`}
                         </button>
                       </td>
                     )
@@ -50,16 +71,17 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
         )}
         <Save hash={sha256} />
       </section>
-      {choice && <Findings key={JSON.stringify(choice)} sha256={sha256} choice={choice} names={file_names} />}
+      {choice && <Findings key={JSON.stringify(choice) + onlyNew} sha256={sha256} choice={choice} names={file_names} onlyNew={onlyNew} />}
       <section>
         <h2>What each file can prove</h2>
         <p>"Missing" is only said for a period in which a file is complete. An export or a log cannot show this by itself, so you state it.</p>
-        {content.files.map((file) => <Period key={file.sha256} file={file} name={file_names[file.sha256] ?? ''} settings={props.settings} onSettings={props.onSettings} />)}
+        {content.files.map((file) => <Period key={file.sha256} file={file} name={file_names[file.sha256] ?? ''} settings={props.settings} onSettings={props.onSettings} onRename={props.onRename} />)}
       </section>
-      {content.notes.length > 0 && (
+      {content.notes.length + content.about.length > 0 && (
         <section>
           <h2>Data quality</h2>
           <ul>
+            {content.about.map((line) => <li key={line}>{line}</li>)}
             {content.notes.slice(0, 200).map((note, index) => (
               <li key={index}>{note.message} {note.records.slice(0, 10).map(([file, row]) => `File ${file}, row ${row}`).join('; ')}.</li>
             ))}
@@ -97,16 +119,16 @@ function Save({ hash }: { hash: string }) {
   )
 }
 
-function Findings({ sha256, choice, names }: { sha256: string; choice: Choice; names: Record<string, string> }) {
+function Findings({ sha256, choice, names, onlyNew }: { sha256: string; choice: Choice; names: Record<string, string>; onlyNew: boolean }) {
   const [start, setStart] = useState(0)
   const [page, setPage] = useState<{ total: number; findings: Finding[] } | null>(null)
   useEffect(() => {
     let current = true
-    void ask<string>({ call: 'page', sha256, ...choice, start, count: PAGE })
+    void ask<string>({ call: 'page', sha256, ...choice, start, count: PAGE, onlyNew })
       .then((text) => { if (current) setPage(JSON.parse(text)) }, () => {}) // refused only when the files just changed
     return () => { current = false }
-  }, [sha256, choice, start])
-  if (!page) return null
+  }, [sha256, choice, start, onlyNew])
+  if (!page || !page.total) return null
   const end = Math.min(start + PAGE, page.total)
   return (
     <section>
@@ -131,6 +153,7 @@ function Item({ finding, names }: { finding: Finding; names: Record<string, stri
     <details className={finding.outcome}>
       <summary>
         <strong>{finding.identifier ?? 'No identifier'}</strong> <time>{finding.time.replace('T', ' ').replace('Z', ' UTC')}</time>
+        {finding.since && <em> {finding.since}</em>}
         <span>{finding.message || 'All fields that both sides give agree.'}</span>
       </summary>
       {finding.differences.length > 0 && (
@@ -161,21 +184,22 @@ function Originals({ title, evidence, names }: { title: string; evidence: Eviden
   ))}{more > 0 && <p>{title}: {more} more rows are in the saved JSON result.</p>}</>
 }
 
-function Period(props: { file: SourceFile; name: string; settings: Settings; onSettings: (settings: Settings) => void }) {
+function Period(props: { file: SourceFile; name: string; settings: Settings; onSettings: (settings: Settings) => void; onRename: (file: string) => void }) {
   const { file, settings } = props
   const own = settings.files[file.sha256] ?? {}
   const [from, setFrom] = useState(own.complete_from?.slice(0, 10) ?? file.first_record.slice(0, 10))
   const [to, setTo] = useState(own.complete_to ? dayAfter(own.complete_to, -1) : file.last_record.slice(0, 10))
-  const change = (next: object) => props.onSettings({ ...settings, files: { ...settings.files, [file.sha256]: { ignore_fields: own.ignore_fields, ...next } } })
+  const change = (next: object) => props.onSettings({ ...settings, files: { ...settings.files, [file.sha256]: { ...own, complete_from: undefined, complete_to: undefined, ...next } } })
   const { fills, orders, events } = file.records
   return (
     <form className="period" onSubmit={(event) => { event.preventDefault(); change({ complete_from: `${from}T00:00:00Z`, complete_to: `${dayAfter(to, 1)}T00:00:00Z` }) }}>
       <h3>{file.number}. {props.name}</h3>
-      <p>{fills} fills, {orders} orders, {events} order events{file.ignored_fields.length > 0 && `. Ignored on your instruction: ${file.ignored_fields.join(', ')}`}</p>
+      <p>{fills} fills, {orders} orders, {events} order events{file.accounts.length > 1 && `, ${file.accounts.length} accounts`}{file.ignored_fields.length > 0 && `. Ignored on your instruction: ${file.ignored_fields.join(', ')}`}</p>
+      {own.mapping && <p>You named the columns of this file. <button type="button" className="link" onClick={() => props.onRename(file.sha256)}>Change that</button></p>}
       {Object.entries(file.coverage).map(([kind, c]) => (
         <p key={kind}>Complete for {kind}s from {c.from} to {c.to}. {c.basis}</p>
       ))}
-      <div className="row">
+      {file.cut_off_at_row ? <p>The venue cut this file off, so it cannot be complete. Export shorter periods instead.</p> : <div className="row">
         <span>This file holds every record from</span>
         <input type="date" required value={from} onChange={(event) => setFrom(event.target.value)} aria-label="First complete day, UTC" />
         <span>to</span>
@@ -183,7 +207,7 @@ function Period(props: { file: SourceFile; name: string; settings: Settings; onS
         <span>(UTC days)</span>
         <button className="second">Yes, that is true</button>
         {own.complete_from && <button type="button" className="link" onClick={() => change({})}>Take back</button>}
-      </div>
+      </div>}
     </form>
   )
 }

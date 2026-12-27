@@ -16,13 +16,23 @@ def unavailable(needs):
 
 def fill_metrics(side):
     """Per instrument: average price and quantity by side, fees by currency, copies left out."""
+    return [row for _, row in grouped(side, [f for f in side.fills if f.system_type is None], scope)]
+
+
+def system_fill_metrics(side):
+    """The same for fills that a system order of the venue caused, apart from the trader's own orders."""
+    rows = grouped(side, [f for f in side.fills if f.system_type], lambda f: (*scope(f), f.system_type))
+    return [{**row, "system_order_type": key[3]} for key, row in rows]
+
+
+def grouped(side, chosen, name):
     groups = defaultdict(list)
     left_out = defaultdict(int)
-    for fill in side.fills:
+    for fill in chosen:
         if fill.ref in side.contradicting:
-            left_out[scope(fill)] += 1
+            left_out[name(fill)] += 1
         else:
-            groups[scope(fill)].append(fill)
+            groups[name(fill)].append(fill)
     result = []
     for key in sorted(groups.keys() | left_out.keys()):
         fills = groups[key]
@@ -37,7 +47,7 @@ def fill_metrics(side):
             entry[name] = {"fills": len(chosen), "quantity": show(quantity), "notional": show(value),
                            "average_price": show(divide(value, quantity))}
         entry["fees"] = fees(fills)
-        result.append(entry)
+        result.append((key, entry))
     return result
 
 
@@ -64,13 +74,15 @@ def fees(fills):
 
 
 def order_metrics(work):
-    """Fill rate, slippage and timing, from orders whose fills are proven complete."""
+    """Fill rate, slippage and timing, from orders whose fills are proven complete and caused by no system order."""
     orders = {o.ref: o for o in (*work.own_orders, *work.venue_orders)}
     fills = {f.ref: f for f in (*work.own.fills, *work.venue.fills)}
     checked = {}
     for finding in work.findings:
         if finding.rule == "O3" and finding.outcome == MATCH:
-            checked.setdefault(finding.comparison, []).append((orders[finding.left[0]], [fills[r] for r in finding.right]))
+            order, found = orders[finding.left[0]], [fills[r] for r in finding.right]
+            if not (order.system_type or any(f.system_type for f in found)):
+                checked.setdefault(finding.comparison, []).append((order, found))
     # The own order knows the decision; the venue's fills know the price. Join them over a matched order.
     partner = {f.right[0]: orders[f.left[0]] for f in work.findings
                if f.rule == "O1" and f.left and f.right}

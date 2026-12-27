@@ -9,7 +9,8 @@ const sources = import.meta.glob<string>('../../src/execution_audit/**/*.py', {
 export type Request =
   | { id: number; call: 'start' }
   | { id: number; call: 'analyze'; names: string[]; buffers: ArrayBuffer[]; settings: string }
-  | { id: number; call: 'page'; sha256: string; comparison: string; records: string; outcome: string; start: number; count: number }
+  | { id: number; call: 'page'; sha256: string; comparison: string; records: string; outcome: string; start: number; count: number; onlyNew: boolean }
+  | { id: number; call: 'columns'; sha256: string; separator: string }
   | { id: number; call: 'save'; sha256: string; kind: 'json' | 'html' }
 
 let python: PyodideAPI
@@ -58,7 +59,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     if (data.call === 'start') result = await start()
     else if (data.call === 'analyze') result = analyze(data)
     else if (data.call === 'page')
-      result = session.page(data.sha256, data.comparison, data.records, data.outcome, data.start, data.count)
+      result = session.page(data.sha256, data.comparison, data.records, data.outcome, data.start, data.count, data.onlyNew)
+    else if (data.call === 'columns') result = session.columns(data.sha256, data.separator)
     else result = save(data.sha256, data.kind)
     self.postMessage({ id: data.id, result })
   } catch (error) {

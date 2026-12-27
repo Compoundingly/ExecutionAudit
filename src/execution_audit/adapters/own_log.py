@@ -9,6 +9,7 @@ from .common import check_fields, one_of, positive, present
 NAME = "own-log-csv"
 VERSION = "1"
 CHECKED = "2026-12-26"
+IDENTIFIERS = {"order_id": "order", "client_order_id": "client"}
 DOCUMENTATION = "docs/OWN-LOG.md"
 JSON = False
 REQUIRED = frozenset("record time instrument side quantity price".split())
@@ -23,7 +24,7 @@ YES_NO = {"yes": True, "no": False}
 LIQUIDITY = {"maker": "maker", "taker": "taker"}
 
 
-def load(data, sha256, account, header, rows, first_row, ignored):
+def load(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), NAME, OWN_LOG, None, header, rows, first_row)
     source.ignored = check_fields(set(header), REQUIRED, KNOWN, ignored)
     positions = [(name, header.index(name)) for name in sorted(KNOWN) if name in header]
@@ -32,7 +33,7 @@ def load(data, sha256, account, header, rows, first_row, ignored):
         where = f"Row {row_number}"
         cell = blank | {name: row[i] or None for name, i in positions}
         common = dict(
-            ref=(sha256, row_number), venue=cell["venue"], account=cell["account"] or account,
+            ref=(sha256, row_number), venue=cell["venue"], account=cell["account"],
             instrument=cell["instrument"], time=time(cell["time"], where),
             order_id=cell["order_id"], client_id=cell["client_order_id"],
         )

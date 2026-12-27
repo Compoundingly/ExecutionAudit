@@ -4,17 +4,21 @@ Checks your own trading records against the exchange's records, and shows the or
 
 You load an exchange export and your own order log in the browser. The app reports which records agree, conflict, are missing, are ambiguous, or are not covered by the files. You can save the result as a report with a hash. The same files and settings give the same hash again. Your files stay on your device.
 
-**Status: early preview, version 0.1.0.dev5.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
+**Status: early preview, version 0.1.0.dev6.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
 
 ## What it reads
 | Source | Files | Tested on |
 |---|---|---|
 | Hyperliquid | fills and order history, JSON | invented records, and public records of 106 accounts (108,895 orders, 187,230 fills), the venue's own two lists against each other |
 | Kraken | trades export, CSV | invented records only |
-| Backpack | fills and order history as JSON, in the form of the venue's API. Its website's CSV is not supported yet | invented records only |
-| Your own log | [documented CSV](docs/OWN-LOG.md) | invented records only |
+| Backpack | the website's trades export, CSV; fills and order history as JSON, in the form of the venue's API | invented records only. The venue does not document the columns of the CSV |
+| Your own log | [documented CSV](docs/OWN-LOG.md), or any CSV whose columns you name in the app | invented records only |
+
+In Backpack's CSV, the columns with user, subaccount and client identifiers and the file name never reach a report or saved result; accounts and orders get neutral names. To see only whether a file imports, without any record in the answer: `PYTHONPATH=src python3 -m execution_audit --check FILE`.
 
 It calculates average prices, fees per currency and duplicates from fills, and fill rate, slippage and timing where your log has the data. What is missing is shown as "not available", never as zero.
+
+To go on later, save the full result as JSON and load it together with its files and the new ones: the app keeps your answers and lists what is new or changed.
 
 It never asks for exchange keys, places orders, gives trading signals or sends your data anywhere.
 
@@ -32,15 +36,18 @@ npm run preview    # then open http://localhost:4173
 On the command line, in the repository's main folder, with Python 3.13 or newer and nothing to install:
 
 ```sh
-PYTHONPATH=src python3 -m execution_audit examples/synthetic-*.csv --instrument SYN/USD SYNUSD --html report.html --json result.json
+PYTHONPATH=src python3 -m execution_audit examples/synthetic-kraken-trades.csv examples/synthetic-own-log.csv --instrument SYN/USD SYNUSD --html report.html --json result.json
 ```
 
-Exit codes: 0 nothing wrong found, 1 conflicts or missing records, 2 stopped, 3 a question needs an answer.
+Exit codes: 0 nothing wrong found, 1 conflicts or missing records, 2 stopped, 3 a question needs an answer. From your own program: [Python API](docs/PYTHON-API.md).
+
+New here? [One-page guide](docs/GUIDE.md): which file to download where, and what the five outcomes mean.
 
 ## Why trust a finding
 - The calculation core uses only the Python standard library, exact decimals and no AI.
 - Ten written [guarantees](docs/SPEC.md#guarantees-and-how-they-are-checked) are tied to tests. For each one, the code is broken once on purpose to show that a test notices.
 - A second program, written by another AI model from the rules alone, [gives the same results on 160 invented cases](docs/evidence/G1-recomputation.md). It does not cover every rule.
+- It has been [compared with a general language model](docs/evidence/G3-language-model.md) on three invented cases. The advantage was not clear: the model, writing its own programs, pointed at every planted error too. Here the answer was the same every time; the model's changed in two cases.
 - Automated tests record the browser's requests, and run the app offline, to show that [records stay on the device](docs/evidence/R4-privacy.md).
 
 What was tested, and what was not, is in [docs/evidence](docs/evidence).

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ask } from './core'
 import { EXAMPLE, EXAMPLE_SETTINGS } from './example'
 import { Files, Import } from './Import'
+import { Mapping } from './Mapping'
 import { Questions } from './Questions'
 import { Results } from './Results'
 import type { Answer, Settings } from './types'
@@ -16,6 +17,7 @@ export function App() {
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(false)
   const [memory, setMemory] = useState(0)
+  const [renaming, setRenaming] = useState<string | null>(null) // the file whose mapping is being changed
   const latest = useRef(0)
 
   useEffect(() => {
@@ -27,6 +29,7 @@ export function App() {
     setFiles(nextFiles)
     setSettings(nextSettings)
     setAnswer(null)
+    setRenaming(null)
     if (!nextFiles.length) return setBusy(false)
     setBusy(true)
     try {
@@ -40,7 +43,9 @@ export function App() {
       )
       if (turn === latest.current) {
         setMemory(reply.memory)
-        setAnswer(JSON.parse(reply.text))
+        const next = JSON.parse(reply.text) as Answer
+        setAnswer(next)
+        setSettings(next.settings) // a saved result among the files brings its own answers
       }
     } catch (error) {
       if (turn === latest.current) setRuntime(`The calculation stopped: ${(error as Error).message}`)
@@ -49,6 +54,8 @@ export function App() {
     }
   }
 
+  const unclear = answer && 'problem' in answer && answer.problem.code === 'mapping' ? answer.problem : undefined
+  const toName = renaming ?? unclear?.details.file
   const remove = (index: number) => run(files.filter((_, i) => i !== index), files.length === 1 ? EMPTY : settings)
 
   if (runtime !== 'loading' && runtime !== 'ready')
@@ -69,12 +76,19 @@ export function App() {
       <p role="status" className="status">
         {runtime === 'loading' ? 'Preparing the calculation part, about 14 MB the first time.' : busy ? 'Checking the records.' : ''}
       </p>
-      {answer && 'problem' in answer && (
+      {answer && toName && (
+        <Mapping
+          key={toName} file={toName} name={answer.file_names[toName] ?? ''} problem={unclear} known={settings.files[toName]?.mapping}
+          onDone={(mapping) => run(files, { ...settings, files: { ...settings.files, [toName]: { ...settings.files[toName], mapping } } })}
+          onCancel={renaming ? () => setRenaming(null) : undefined}
+        />
+      )}
+      {answer && 'problem' in answer && !unclear && (
         <Questions answer={answer} settings={settings} onAnswer={(next) => run(files, next)} />
       )}
-      {answer && 'content' in answer && (
+      {answer && 'content' in answer && !renaming && (
         <div data-memory={memory}>
-          <Results key={answer.sha256} overview={answer} settings={settings} onSettings={(next) => run(files, next)} />
+          <Results key={answer.sha256} overview={answer} settings={settings} onSettings={(next) => run(files, next)} onRename={setRenaming} />
         </div>
       )}
     </main>

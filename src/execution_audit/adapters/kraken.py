@@ -14,6 +14,7 @@ from .common import check_fields, one_of, positive, present
 NAME = "kraken-trades-csv"
 VERSION = "1"
 CHECKED = "2026-12-26"
+IDENTIFIERS = {"ordertxid": "order"}
 DOCUMENTATION = "https://support.kraken.com/articles/360001184886"
 JSON = False
 SIGNATURE = frozenset({"txid", "ordertxid", "pair", "vol"})
@@ -23,14 +24,14 @@ FIELDS = frozenset(
 SIDES = {"buy": BUY, "sell": SELL}
 
 
-def load(data, sha256, account, header, rows, first_row, ignored):
+def load(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), NAME, VENUE_FILE, "kraken", header, rows, first_row)
     source.ignored = check_fields(set(header), FIELDS, FIELDS, ignored)
     at = {name: header.index(name) for name in FIELDS}
     for row_number, row in enumerate(rows, first_row):
         where = f"Row {row_number}"
         source.fills.append(Fill(
-            ref=(sha256, row_number), venue="kraken", account=account,
+            ref=(sha256, row_number), venue="kraken",
             instrument=present(row[at["pair"]], "pair", where),
             side=one_of(row[at["type"]], SIDES, "side", where),
             price=positive(number(row[at["price"]], where), "price", where),

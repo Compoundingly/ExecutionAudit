@@ -18,7 +18,7 @@ Help traders and small trading teams learn whether their records agree with the 
 - repeat use: adding a new file shows only what is new or changed
 - a report another person can regenerate and compare
 
-This is measured before release, not assumed (see the roadmap). The product is not an LLM wrapper and works fully without one.
+This was measured on invented files: the same answer every time was confirmed, a clear advantage in finding errors was not (`docs/evidence/G3-language-model.md`). The product is not an LLM wrapper and works fully without one.
 
 ## Release 0.1
 In:
@@ -38,7 +38,7 @@ Fields that the source does not give stay empty; they are never filled with a gu
 - Order: venue, account label, venue order id, client order id, instrument, side, type, time in force, original quantity, limit price, created time, final status as given, normalized status, remaining quantity, decision price if recorded
 - Order event: order reference, status, time, source
 - Fill: venue, account label, trade id, order id, client order id, instrument, side, price, quantity, maker or taker, time
-- Fee: amount, currency, kind. A fill can carry several. Rebates are negative.
+- Fee: amount, currency, kind. A fill can carry several. The sign stays as the source gives it.
 - Provenance on every record: file hash, row number or JSON path, adapter name and version, raw values
 - Coverage per file: the period and scope it can prove, any known row limit, and how that was established
 
@@ -60,6 +60,9 @@ Rules learned from real records:
 - A fill that names only a client identifier belongs to the order this identifier is tied to elsewhere in the files. If a fill cannot be tied to one order, an order that seems to lack a fill at that time is "ambiguous", not "missing".
 - Fills that share a trade identifier but differ in content are not trusted: they are left out of the totals, and their order is "ambiguous".
 - A venue can list a fill without a trade identifier. An own fill that may be this one is compared per order or shown as ambiguous, never called missing.
+- A file can give no order for some fills. These are linked to no order and counted. While one of them may be the fill in question, nothing is called missing or in conflict.
+- Fills that a system order of the venue caused are shown apart and stay out of fill rate, slippage and timing. An unknown type of system order is a question.
+- A file that the venue cut off proves no absence, and nobody can state that it is complete.
 - Fills on the other side of their order are a conflict, even if the quantities add up.
 - Ambiguous records are never linked automatically. Candidates are shown to the user.
 
@@ -108,6 +111,11 @@ Formal proof is not used. The core only reads files and holds no money, its rule
 ## Privacy
 Imported records are processed on the device only. The app sends no request that contains, or is caused by, user data. No analytics, remote fonts, content networks or error reporting. Nothing is stored after the tab closes unless the user chooses to save. This is enforced by a browser security policy and by tests, not only promised.
 
+If a file has columns that identify a person, an account or a client's order, their values reach no report, saved result, page or message, and neither does the file name. Before anything is compared, accounts and orders get neutral names such as "account A" and "order 12" in all files of that analysis. A message about such a file names the row and the column, not the value.
+
+## Adding files to an earlier analysis
+A saved result holds the settings and the hash of every file, not the files. To go on, the user gives the saved result, the same files and the new ones. A missing file is asked for by name. The result is the one that all files at once give, in any order. What is new or changed against the earlier result is shown beside it and is not part of it.
+
 ## Untrusted input
 Every imported file may be crafted to cause harm.
 - Limits on file size, row count, field length and nesting, with a clear message when one is reached
@@ -125,7 +133,7 @@ Every imported file may be crafted to cause harm.
 - New venues are the easiest contribution: adapter template, synthetic sample, automatic conformance test.
 - From the first public release it welcomes issues, feature requests, pull requests, adapters, documentation, and independent tests and reproductions. See `CONTRIBUTING.md`.
 - Every outside contribution is reviewed as untrusted, by the rules in `docs/REVIEW.md`. Contributors get no write access and nothing merges automatically.
-- Before release 0.1: changelog. The dependency licenses are listed in `docs/PROVENANCE.md`.
+- Changes are listed in `CHANGELOG.md`. The dependency licenses are listed in `docs/PROVENANCE.md`.
 - Cooperation with venues is welcome after a working adapter exists. A sponsor never influences a rule, finding or ordering, every support is disclosed, and volume-based broker programs are avoided.
 
 ## Agents

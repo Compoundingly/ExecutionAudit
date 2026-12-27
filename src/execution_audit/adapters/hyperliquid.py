@@ -23,6 +23,7 @@ CHECKED = "2026-12-26"
 DOCUMENTATION = "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint"
 VENUE = "hyperliquid"
 ROW_LIMIT = 2000
+IDENTIFIERS = {"oid": "order", "cloid": "client"}
 SIDES = {"B": BUY, "A": SELL}
 
 FILL_REQUIRED = frozenset("coin px sz side time oid tid fee feeToken crossed".split())
@@ -50,7 +51,7 @@ STATUSES = {
 }
 
 
-def load_fills(data, sha256, account, header, rows, first_row, ignored):
+def load_fills(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), fills.NAME, VENUE_FILE, VENUE, header, rows, first_row)
     names = set().union(*map(dict.keys, rows))
     source.ignored = check_fields(names, FILL_REQUIRED, FILL_KNOWN, ignored)
@@ -58,7 +59,7 @@ def load_fills(data, sha256, account, header, rows, first_row, ignored):
         where = f"Record {row_number}"
         check_fields(set(row), FILL_REQUIRED, names, ignored)
         source.fills.append(Fill(
-            ref=(sha256, row_number), venue=VENUE, account=account,
+            ref=(sha256, row_number), venue=VENUE,
             instrument=name(row["coin"], "coin", where),
             side=one_of(row["side"], SIDES, "side", where),
             price=not_negative(number(row["px"], where), where),
@@ -80,7 +81,7 @@ def load_fills(data, sha256, account, header, rows, first_row, ignored):
     return source
 
 
-def load_orders(data, sha256, account, header, rows, first_row, ignored):
+def load_orders(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), orders.NAME, VENUE_FILE, VENUE, header, rows, first_row)
     source.row_limit = ROW_LIMIT
     found = set()
@@ -96,7 +97,7 @@ def load_orders(data, sha256, account, header, rows, first_row, ignored):
         if original < 0 or remaining < 0:
             raise ImportStopped("not_positive", f"{where}: a quantity is negative.")
         source.orders.append(Order(
-            ref=(sha256, row_number), venue=VENUE, account=account,
+            ref=(sha256, row_number), venue=VENUE,
             instrument=name(order["coin"], "coin", where),
             side=one_of(order["side"], SIDES, "side", where),
             quantity=original, remaining=remaining,
@@ -131,10 +132,10 @@ def client(value, where):
 
 
 fills = SimpleNamespace(
-    NAME="hyperliquid-fills-json", VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
+    NAME="hyperliquid-fills-json", IDENTIFIERS=IDENTIFIERS, VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
     JSON=True, SIGNATURE=frozenset({"tid", "px", "sz"}), load=load_fills,
 )
 orders = SimpleNamespace(
-    NAME="hyperliquid-orders-json", VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
+    NAME="hyperliquid-orders-json", IDENTIFIERS=IDENTIFIERS, VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
     JSON=True, SIGNATURE=ROW_KNOWN, load=load_orders,
 )
