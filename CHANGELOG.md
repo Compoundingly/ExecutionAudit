@@ -21,7 +21,7 @@ Release candidate: 0.1.0rc2. Public previews since 2026-12-26: 0.1.0.dev4, dev5,
 - **Result:** a log with fewer decimals than the venue no longer gives a false conflict when several fills are added up
 - **Result:** fills that a venue's system order caused, such as a liquidation, are shown apart and stay out of fill rate, slippage and timing
 - **Result:** Backpack: a negative fee keeps its sign and is no longer called a rebate, because the venue does not document the sign
-- Backpack trades export: the system order type `USER`, found in a real file, is read as an ordinary fill, and six more words of the venue's order stream as system orders. The report names this basis
+- Backpack trades export: two forms found in a real file are read: `USER` as an ordinary fill, and the venue's six system order types in capitals with underscores. The report names the basis
 - a file that the venue cut off is marked as incomplete and proves no absence
 - user, subaccount and client identifiers, and the name of such a file, reach no report, result or message
 - phone layout: readable tables and larger controls

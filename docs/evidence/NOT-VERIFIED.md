@@ -6,13 +6,13 @@ Status 2026-12-28, version 0.1.0rc2. This page collects what is open, so that no
 | Requirement | What exists instead |
 |---|---|
 | Import of a real Kraken trades export | Columns from the help page, layout seen in a public test file, invented records |
-| Import of a real Backpack trades export | One real file was tried by its owner with 0.1.0rc1, on the owner's computer. The import stopped in row 2 with a question about the system order type `USER`, as it should with an unknown word. This version knows the word; the file has not been imported with it yet. Everything else is invented records |
+| Import of a real Backpack trades export | One real file was tried by its owner, on the owner's computer. The import stopped twice with a question about the system order type, as it should with an unknown word: first at `USER`, then at a documented type in another spelling. This version reads both; the whole file has not been imported yet. Everything else is invented records |
 | An own log compared with a venue's file, both real | Invented records only. The public Hyperliquid records are the venue's own two lists against each other, which is not an independent reconciliation |
 
 ## Backpack's website export: not documented by the venue
 The app asks, says "unknown" or names its basis at these points.
 - what the columns mean. They are read like the fields of the same name in the venue's API
-- the system order type. A real file holds `USER`. The venue explains this word and six for system orders as the origin of an update in its [order stream](https://docs.backpack.exchange/), not for this file. The app reads them in that sense and says so in the report. An empty field is shown as unknown, any other word stops the import
+- the system order type. A real file holds `USER`, and writes the types of the venue's API in capitals with underscores, such as `FUTURE_EXPIRY` for `FutureExpiry`. The venue explains `USER` for its [order stream](https://docs.backpack.exchange/) and the types for its API, neither for this file. The app reads them in that sense and says so in the report. An empty field is shown as unknown, any other word stops the import
 - why an order identifier can be empty, and what a negative fee means
 - the text and form of the warning row of a file that was cut off. The recognition is tested on invented rows. A last row that is neither a fill nor a recognized warning stops the import with a question. If the venue cut a file without any warning row, the app could not notice
 

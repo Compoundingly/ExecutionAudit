@@ -4,10 +4,11 @@ Known from the venue's help page "Export Statements": the file holds only fills,
 commas, its times are UTC, a very large export is cut off and gets a warning row at its end, and the file
 name contains the name of the subaccount.
 Known from one real export, read by its owner: the header, the plain decimals, true and false in small
-letters, that order_id and client_id can be empty, and that system_order_type holds the word USER.
-USER is not in the API's fill history. The venue explains it, with six words for system orders, as the origin
-of an update in its order stream: the user placed or changed the order. The words are read in that sense here
-too, and the report says so, because the venue does not explain them for this file.
+letters, that order_id and client_id can be empty, that system_order_type holds the word USER, and that it
+writes the API's system order types in capitals with underscores.
+USER is not in the API's fill history. The venue explains it as the origin of an update in its order stream:
+the user placed or changed the order. It is read in that sense here too. The venue explains neither the word
+nor the other spelling for this file, so the report names both as its basis.
 Not documented by the venue, so asked or shown as unknown, never guessed:
 - what the columns mean. They are read like the fields of the same name in the API's fill history, with
   is_bid as its side Bid
@@ -45,10 +46,7 @@ ABOUT = (
     "API, and is_bid as the side.",
 )
 USER = "USER"
-STREAM_ORIGINS = frozenset(
-    """LIQUIDATION_AUTOCLOSE ADL_AUTOCLOSE COLLATERAL_CONVERSION SETTLEMENT_AUTOCLOSE BACKSTOP_LIQUIDITY_PROVIDER
-    ORDER_BOOK_CLOSED""".split()
-)
+SPELLED = {re.sub(r"(?<=[a-z])(?=[A-Z])", "_", name).upper(): name for name in SYSTEM_TYPES}  # FUTURE_EXPIRY: FutureExpiry
 SIDES = {"true": BUY, "false": SELL}
 LIQUIDITY = {"true": "maker", "false": "taker"}
 KINDS = {
@@ -78,20 +76,17 @@ def load(data, sha256, header, rows, first_row, ignored, last_row, ordinary):
     if not rows:
         raise ImportStopped("empty_file", "The file has a header but no fills.")
     at = {name: header.index(name) for name in FIELDS}
-    no_order, no_type, no_trade, system, explained, origins = [], [], [], [], set(), set()
+    no_order, no_type, no_trade, system, words = [], [], [], [], set()
     for row_number, row in enumerate(rows, first_row):
         fill, kind = read_fill({name: row[i] for name, i in at.items()}, (sha256, row_number))
-        if kind in SYSTEM_TYPES or kind in STREAM_ORIGINS:
-            fill.system_type = kind
+        words.add(kind)
+        if kind in SYSTEM_TYPES or kind in SPELLED:
+            fill.system_type = SPELLED.get(kind, kind)
             system.append(row_number)
         elif not kind:
             no_type.append(row_number)
-        elif kind in ordinary:
-            explained.add(kind)
-        elif kind != USER:
+        elif kind != USER and kind not in ordinary:
             ask_about_type(kind, row, header, row_number)
-        if kind not in ordinary and (kind == USER or kind in STREAM_ORIGINS):
-            origins.add(kind)
         if not fill.order_id:
             no_order.append(row_number)
         if not fill.trade_id:
@@ -107,12 +102,15 @@ def load(data, sha256, header, rows, first_row, ignored, last_row, ordinary):
     ):
         if found:
             source.notes.append((rule, text.format(len(found), len(rows)), found[:10]))
-    source.about += [f"You stated that the system order type {kind!r} marks an ordinary fill." for kind in sorted(explained)]
-    if origins:
-        source.about.append(
-            f"The column system_order_type holds {', '.join(sorted(origins))}. The venue explains these words for the order "
-            "updates of its API, not for this file. They are read in the same sense: USER is an order of the user, every "
-            "other one is a system order.")
+    source.about += [f"You stated that the system order type {kind!r} marks an ordinary fill."
+                     for kind in sorted(words & set(ordinary) - SYSTEM_TYPES - SPELLED.keys() - {""})]
+    if USER in words and USER not in ordinary:
+        source.about.append("The column system_order_type holds USER. The venue explains this word for the order updates of its "
+                            "API, not for this file: the user placed or changed the order. These fills are read as ordinary.")
+    spelled = sorted(words & SPELLED.keys())
+    if spelled:
+        source.about.append("The column system_order_type holds " + ", ".join(f"{word}, read as {SPELLED[word]}" for word in spelled) +
+                            ". The venue documents these system orders for its API in the second spelling, not for this file.")
     return source
 
 
