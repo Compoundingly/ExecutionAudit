@@ -3,7 +3,7 @@
 No dates are promised. What works today is in the [readme](../README.md).
 
 ## Before release 0.1
-- Backpack fills and order history
+- Backpack's website export, once its columns are known
 - a screen to map the columns of any order log
 - adding files to an earlier analysis
 - documented Python API and changelog
@@ -11,7 +11,7 @@ No dates are promised. What works today is in the [readme](../README.md).
 - a test with real users, and with a current real Kraken export
 
 ## After that
-- Binance and Interactive Brokers adapters, larger files, market benchmark for execution cost
+- the next sources, in the order of [this list](evidence/NEXT-INTEGRATIONS.md), larger files, market benchmark for execution cost
 - a thin MCP server, so that an agent can read verified findings and their evidence
 
 ## Known risks

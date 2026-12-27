@@ -6,7 +6,7 @@ export const upload = (name: string, text: string): Upload => ({ name, mimeType:
 export const KRAKEN = 'txid,ordertxid,pair,time,type,ordertype,price,cost,fee,vol,margin,misc,ledgers'
 export const OWN = 'record,time,instrument,side,quantity,price,order_id,trade_id'
 
-export async function open(page: Page, address = '/') {
+export async function open(page: Page, address = './') {
   await page.goto(address)
   await expect(page.getByLabel('Choose files')).toBeEnabled({ timeout: 45_000 })
 }

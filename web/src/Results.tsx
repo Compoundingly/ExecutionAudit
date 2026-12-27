@@ -23,7 +23,7 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
         )}
         {content.not_compared.map((line) => <p key={line}>{line}</p>)}
         {lines.length > 0 && (
-          <table className="summary">
+          <table className="summary wide">
             <thead><tr><th>Comparison</th>{OUTCOMES.map((o) => <th key={o}>{LABEL[o]}</th>)}</tr></thead>
             <tbody>
               {lines.map((line) => (
@@ -32,7 +32,7 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
                   {OUTCOMES.map((outcome) => {
                     const active = choice?.comparison === line.comparison && choice.records === line.records && choice.outcome === outcome
                     return (
-                      <td key={outcome}>
+                      <td key={outcome} data-label={LABEL[outcome]}>
                         <button
                           className={`count ${outcome}`} aria-pressed={active} disabled={!line[outcome]}
                           aria-label={`${LABEL[outcome]}: ${line[outcome]}, ${COMPARISON[line.comparison]!.title}, ${line.records}s`}

@@ -120,5 +120,25 @@ test('a broken file is explained, and removing it brings the result back', async
     input.files = list.files
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  await expect(page.getByRole('alert')).toContainText('larger than 100 MB')
+  // Copying 100 MB takes WebKit more than 5 seconds on a busy test machine.
+  await expect(page.getByRole('alert')).toContainText('larger than 100 MB', { timeout: 30_000 })
+})
+
+test('Backpack fills and orders are checked against each other and against the log', async ({ page }) => {
+  const fill = (tradeId: number | null, orderId: string, second: string, quantity: string) => ({ clientId: null, fee: '0.01',
+    feeSymbol: 'USDC', isMaker: false, orderId, price: '10', quantity, side: 'Bid', symbol: 'SYN_USDC', systemOrderType: null,
+    timestamp: `2026-01-05T09:00:${second}.250`, tradeId })
+  const order = (id: string, status: string, executedQuantity: string) => ({ id, symbol: 'SYN_USDC', side: 'Bid', orderType: 'Limit',
+    status, createdAt: '2026-01-05T09:00:00', quantity: '5', executedQuantity, price: '10', timeInForce: 'GTC', selfTradePrevention: 'RejectTaker' })
+  await open(page)
+  // Order 1: 2 + 3 = 5 of 5. Order 2: cancelled after 1, but fills of 2. The log agrees with trade 11 only.
+  await choose(page,
+    upload('synthetic-backpack-fills.json', JSON.stringify([fill(11, '1', '01', '2'), fill(12, '1', '02', '3'), fill(13, '2', '03', '2')])),
+    upload('synthetic-backpack-orders.json', JSON.stringify([order('1', 'Filled', '5'), order('2', 'Cancelled', '1')])),
+    upload('synthetic-own-log.csv', `${OWN}\nfill,2026-01-05T09:00:01Z,SYN_USDC,buy,2,10,1,11\nfill,2026-01-05T09:00:02Z,SYN_USDC,buy,4,10,1,12`))
+  const count = (outcome: string, name: string) => page.getByRole('button', { name: new RegExp(`^${outcome}: \\d+, ${name}`) })
+  await expect(count('Match', 'Own log against venue, fills')).toHaveText('1')
+  await expect(count('Conflict', 'Own log against venue, fills')).toHaveText('1')
+  await expect(count('Match', "Venue's own lists against each other")).toHaveText('1')
+  await expect(count('Conflict', "Venue's own lists against each other")).toHaveText('1')
 })

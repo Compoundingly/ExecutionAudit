@@ -340,6 +340,11 @@ class Reconciliation:
 
     def compare_fills(self):
         claims, waiting, unsure = defaultdict(list), [], []
+        self.unnamed_orders, self.unnamed_times = set(), defaultdict(list)
+        for fill in sorted(self.venue.fills, key=attrgetter("time")):
+            if not fill.trade_id:
+                self.unnamed_orders.add((scope(fill), fill.order_id))
+                self.unnamed_times[scope(fill), fill.side].append(fill.time)
         for own in self.own.fills:
             if not own.trade_id:
                 waiting.append(own)
@@ -348,7 +353,9 @@ class Reconciliation:
             if 1 < len(options) <= MAX_COMPARED:
                 options = [v for v in options if v.side == own.side
                            and own.order_id in (None, v.order_id)] or options
-            if not options:
+            if not options and self.has_unnamed_partner(own):
+                waiting.append(own)
+            elif not options:
                 self.absent(own, self.venue, INDEPENDENT, left=True)
             elif len(options) == 1:
                 claims[options[0].ref].append((own, options[0]))
@@ -381,6 +388,14 @@ class Reconciliation:
                          right=(fill.ref,))
             else:
                 self.absent(fill, self.own, INDEPENDENT, left=False)
+
+    def has_unnamed_partner(self, own):
+        """Could this own fill be one that the venue lists without a trade identifier?"""
+        ids = self.order_ids(own)
+        if len(ids) == 1:
+            return (scope(own), min(ids)) in self.unnamed_orders
+        times = self.unnamed_times.get((scope(own), own.side), ())
+        return bisect_left(times, own.time - self.margin) < bisect_right(times, own.time + self.margin)
 
     def absent(self, fill, other, comparison, left):
         where = "venue file" if left else "own log"
@@ -573,7 +588,7 @@ class Reconciliation:
         if own.status in FINAL and venue.status in FINAL:
             if own.status != venue.status:
                 fields.append(("status", own.source_status, venue.source_status))
-            if own.remaining is not None and not self.precision.agree(own, venue, "remaining"):
+            if None not in (own.remaining, venue.remaining) and not self.precision.agree(own, venue, "remaining"):
                 fields.append(("remaining", show(own.remaining), show(venue.remaining)))
         if abs(own.time - venue.time) > self.margin:
             fields.append(("time", show_time(own.time), show_time(venue.time)))
@@ -607,12 +622,14 @@ class Reconciliation:
         if fills and sides != order.side:
             return CONFLICT, "Not all fills of this order are on its side.", (("side", order.side, sides),)
         filled = total(f.quantity for f in fills)
-        if filled > order.quantity:
+        if order.quantity is not None and filled > order.quantity:
             return CONFLICT, "The fills add up to more than the order's quantity.", (
                 ("quantity", show(order.quantity), show(filled)),)
         if order.status not in FINAL:
             return NOT_COVERED, "The order's final state is not known.", ()
-        if order.remaining is not None:
+        if order.executed is not None:
+            executed = order.executed
+        elif order.remaining is not None:
             executed = EXACT.subtract(order.quantity, order.remaining)
         elif order.status == REJECTED:
             executed = ZERO
@@ -620,13 +637,16 @@ class Reconciliation:
             return MATCH, "", ()
         else:
             return NOT_COVERED, (
-                f"{show(filled)} of {show(order.quantity)} has fills. The order does not say how much "
+                f"{show(filled)} of {show(order.quantity) or 'an unstated quantity'} has fills. The order does not say how much "
                 f"remained, and the state {order.source_status!r} does not prove a full execution."), ()
         if executed == filled:
             return MATCH, "", ()
         fields = (("executed quantity", show(executed), show(filled)),)
         if executed < filled:
             return CONFLICT, "The fills add up to more than the order says was executed.", fields
+        if order.status_time is None:
+            return NOT_COVERED, "The order does not say when it ended, so the list of fills cannot prove that it is " \
+                "complete for its lifetime.", fields
         if not side.proves("fill", order, self.margin, order.time, order.status_time):
             return NOT_COVERED, "The list of fills does not prove that it is complete for this order's lifetime.", fields
         if order.reduce_only:

@@ -59,6 +59,7 @@ Rules learned from real records:
 - Original minus remaining is not always the executed quantity. A reduce-only order can shrink without a fill, whether it ends cancelled or filled, so for these the quantity check is "not available" unless the source gives an executed quantity.
 - A fill that names only a client identifier belongs to the order this identifier is tied to elsewhere in the files. If a fill cannot be tied to one order, an order that seems to lack a fill at that time is "ambiguous", not "missing".
 - Fills that share a trade identifier but differ in content are not trusted: they are left out of the totals, and their order is "ambiguous".
+- A venue can list a fill without a trade identifier. An own fill that may be this one is compared per order or shown as ambiguous, never called missing.
 - Fills on the other side of their order are a conflict, even if the quantities add up.
 - Ambiguous records are never linked automatically. Candidates are shown to the user.
 

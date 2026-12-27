@@ -24,7 +24,7 @@ export function Import(props: { disabled: boolean; onFiles: (files: File[]) => v
           }}
         />
       </label>
-      <span>or drop them here: Kraken trades CSV, Hyperliquid fills or order history JSON, own log CSV</span>
+      <span>or drop them here: Kraken trades CSV, Hyperliquid or Backpack fills or order history JSON, own log CSV</span>
       <button className="link" disabled={props.disabled} onClick={props.onExample}>Try it with invented data</button>
     </section>
   )
