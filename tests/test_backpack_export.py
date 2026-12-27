@@ -9,6 +9,8 @@ from pathlib import Path
 from synthetic import EXPORT, PRIVATE, Input, analyze, as_file, bp_fill, bp_order, bx, bx_row, complete, covers, kraken, notes, outcomes, own
 from execution_audit import ImportStopped, Question, __main__
 from execution_audit.adapters.backpack import SYSTEM_TYPES
+from execution_audit.adapters.backpack_export import STREAM_ORIGINS
+from execution_audit.report import render
 from execution_audit.session import Session
 from test_random_records import ROUNDS, scenario
 
@@ -105,20 +107,43 @@ class Export(unittest.TestCase):
 
     def test_system_orders(self):
         # 3 ordinary and 5 from a system order. The order in the log is executed in full, half of it by the venue.
-        for name in SYSTEM_TYPES:
+        for name in SYSTEM_TYPES | STREAM_ORIGINS:
             result = analyze([bx(bx_row("1", 1, 0, "3"), bx_row("2", None, 1, "5", system_order_type=name))])
             metric = result.content["metrics"]
             self.assertEqual([m["buy"]["quantity"] for m in metric["venue_fills"]], ["3"])
             self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [(name, "5")])
         order = dict(record="order", at="09:00:00", quantity=8, order_id="O1", status="filled", remaining_quantity=0, ended="09:00:02",
                      decision_price=9)
-        for name, available in (("", True), ("FutureExpiry", False)):
+        for name, available in (("", True), ("USER", True), ("FutureExpiry", False), ("LIQUIDATION_AUTOCLOSE", False)):
             venue = bx(bx_row("1", 1, 0, "3"), bx_row("2", 1, 1, "5", system_order_type=name))
             result = analyze([venue, log(order)], complete(venue))
             self.assertEqual(outcomes(result), {("O3", "match"): 1})
             self.assertEqual(isinstance(result.content["metrics"]["orders"]["slippage"], list), available)
         # The empty identifier alone makes no system order.
         self.assertEqual(analyze([bx(bx_row("1", None, 0, "3"))]).content["metrics"]["system_fills"], [])
+
+    def test_the_words_of_the_order_stream(self):
+        # 3 and 4 by the user, 5 by a liquidation. An empty field stays unknown and is counted, USER is not.
+        file = bx(bx_row("1", 1, 0, "3", system_order_type="USER"), bx_row("2", 2, 1, "4", system_order_type="USER"),
+                  bx_row("3", None, 2, "5", system_order_type="LIQUIDATION_AUTOCLOSE"))
+        result = analyze([file])
+        metric = result.content["metrics"]
+        self.assertEqual([m["buy"]["quantity"] for m in metric["venue_fills"]], ["7"])
+        self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [("LIQUIDATION_AUTOCLOSE", "5")])
+        self.assertEqual(notes(result), ["D7", "D9"])
+        basis = "The column system_order_type holds LIQUIDATION_AUTOCLOSE, USER. The venue explains these words for the order updates"
+        self.assertEqual(sum(line.startswith(basis) for line in result.content["about"]), 1)
+        self.assertIn(basis, render(result).decode())
+        # The report says nothing about words that the file does not hold.
+        plain = analyze([bx(bx_row("1", 1, 0, "3"))])
+        self.assertFalse(any("holds" in line for line in plain.content["about"]))
+        # Only the exact words count. Everything else is still a question.
+        for other in ("user", "User", "USER ", "LIQUIDATION"):
+            self.stops(bx(bx_row("1", 1, 0, "3", system_order_type=other)), "system_order_type", Question)
+        # What the user stated in an earlier result stays the basis that is shown.
+        stated = analyze([bx(bx_row("1", 1, 0, "3", system_order_type="USER"))],
+                         {"files": {bx(bx_row("1", 1, 0, "3", system_order_type="USER")).sha256: {"ordinary_types": ["USER"]}}})
+        self.assertIn("You stated that the system order type 'USER' marks an ordinary fill.", stated.content["about"])
 
     def test_system_orders_in_the_api_files(self):
         fills = as_file([bp_fill(1, 1, 0, "3"), bp_fill(2, 2, 1, "5", systemOrderType="LiquidatePositionOnBook")], "synthetic-a.json")

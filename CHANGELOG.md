@@ -3,7 +3,7 @@
 Until version 1.0, a result can change between versions. A line that begins with **Result** says when this happens.
 
 ## 0.1.0, not released yet
-Release candidate: 0.1.0rc1. Public previews since 2026-12-26: 0.1.0.dev4, dev5 and dev6.
+Release candidate: 0.1.0rc2. Public previews since 2026-12-26: 0.1.0.dev4, dev5, dev6 and 0.1.0rc1.
 
 ### Reads
 - Kraken trades export (CSV), Hyperliquid fills and order history (JSON), Backpack trades export (CSV), Backpack fills and order history (JSON)
@@ -21,6 +21,7 @@ Release candidate: 0.1.0rc1. Public previews since 2026-12-26: 0.1.0.dev4, dev5 
 - **Result:** a log with fewer decimals than the venue no longer gives a false conflict when several fills are added up
 - **Result:** fills that a venue's system order caused, such as a liquidation, are shown apart and stay out of fill rate, slippage and timing
 - **Result:** Backpack: a negative fee keeps its sign and is no longer called a rebate, because the venue does not document the sign
+- Backpack trades export: the system order type `USER`, found in a real file, is read as an ordinary fill, and six more words of the venue's order stream as system orders. The report names this basis
 - a file that the venue cut off is marked as incomplete and proves no absence
 - user, subaccount and client identifiers, and the name of such a file, reach no report, result or message
 - phone layout: readable tables and larger controls

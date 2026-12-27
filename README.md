@@ -4,7 +4,7 @@ Checks your own trading records against the exchange's records, and shows the or
 
 You load an exchange export and your own order log in the browser. The app reports which records agree, conflict, are missing, are ambiguous, or are not covered by the files. You can save the result as a report with a hash. The same files and settings give the same hash again. Your files stay on your device.
 
-**Status: release candidate 0.1.0rc1, not released.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
+**Status: release candidate 0.1.0rc2, not released.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
 
 ## What it reads
 | Source | Files | Tested on |

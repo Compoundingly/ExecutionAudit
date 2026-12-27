@@ -4,11 +4,14 @@ Known from the venue's help page "Export Statements": the file holds only fills,
 commas, its times are UTC, a very large export is cut off and gets a warning row at its end, and the file
 name contains the name of the subaccount.
 Known from one real export, read by its owner: the header, the plain decimals, true and false in small
-letters, and that order_id and client_id can be empty.
+letters, that order_id and client_id can be empty, and that system_order_type holds the word USER.
+USER is not in the API's fill history. The venue explains it, with six words for system orders, as the origin
+of an update in its order stream: the user placed or changed the order. The words are read in that sense here
+too, and the report says so, because the venue does not explain them for this file.
 Not documented by the venue, so asked or shown as unknown, never guessed:
 - what the columns mean. They are read like the fields of the same name in the API's fill history, with
   is_bid as its side Bid
-- how system_order_type is written, and what it holds for an ordinary fill
+- what an empty system_order_type means, and any word that the venue explains nowhere
 - why order_id can be empty, and what a negative fee means. The sign is kept
 - the text and the shape of the warning row
 
@@ -41,6 +44,11 @@ ABOUT = (
     "The venue does not document the columns of this export. They are read like the fields of the same name in its "
     "API, and is_bid as the side.",
 )
+USER = "USER"
+STREAM_ORIGINS = frozenset(
+    """LIQUIDATION_AUTOCLOSE ADL_AUTOCLOSE COLLATERAL_CONVERSION SETTLEMENT_AUTOCLOSE BACKSTOP_LIQUIDITY_PROVIDER
+    ORDER_BOOK_CLOSED""".split()
+)
 SIDES = {"true": BUY, "false": SELL}
 LIQUIDITY = {"true": "maker", "false": "taker"}
 KINDS = {
@@ -70,18 +78,20 @@ def load(data, sha256, header, rows, first_row, ignored, last_row, ordinary):
     if not rows:
         raise ImportStopped("empty_file", "The file has a header but no fills.")
     at = {name: header.index(name) for name in FIELDS}
-    no_order, no_type, no_trade, system, explained = [], [], [], [], set()
+    no_order, no_type, no_trade, system, explained, origins = [], [], [], [], set(), set()
     for row_number, row in enumerate(rows, first_row):
         fill, kind = read_fill({name: row[i] for name, i in at.items()}, (sha256, row_number))
-        if kind in SYSTEM_TYPES:
+        if kind in SYSTEM_TYPES or kind in STREAM_ORIGINS:
             fill.system_type = kind
             system.append(row_number)
         elif not kind:
             no_type.append(row_number)
         elif kind in ordinary:
             explained.add(kind)
-        else:
+        elif kind != USER:
             ask_about_type(kind, row, header, row_number)
+        if kind not in ordinary and (kind == USER or kind in STREAM_ORIGINS):
+            origins.add(kind)
         if not fill.order_id:
             no_order.append(row_number)
         if not fill.trade_id:
@@ -89,8 +99,8 @@ def load(data, sha256, header, rows, first_row, ignored, last_row, ordinary):
         source.fills.append(fill)
     for rule, found, text in (
         ("D7", no_order, "The file gives no order for {} of its {} fills. They are linked to no order."),
-        ("D8", no_type, "The file states no system order type for {} of its {} fills. What it writes for an ordinary "
-         "fill is not documented, so it is not known whether all of them are ordinary."),
+        ("D8", no_type, "The file states no system order type for {} of its {} fills. What an empty field "
+         "means is not documented, so it is not known whether all of them are ordinary."),
         ("D9", system, "{} of its {} fills come from a system order. They are shown apart and stay out of the fill "
          "rate, slippage and timing."),
         ("D10", no_trade, "The file gives no trade identifier for {} of its {} fills."),
@@ -98,6 +108,11 @@ def load(data, sha256, header, rows, first_row, ignored, last_row, ordinary):
         if found:
             source.notes.append((rule, text.format(len(found), len(rows)), found[:10]))
     source.about += [f"You stated that the system order type {kind!r} marks an ordinary fill." for kind in sorted(explained)]
+    if origins:
+        source.about.append(
+            f"The column system_order_type holds {', '.join(sorted(origins))}. The venue explains these words for the order "
+            "updates of its API, not for this file. They are read in the same sense: USER is an order of the user, every "
+            "other one is a system order.")
     return source
 
 
@@ -151,5 +166,5 @@ def ask_about_type(kind, row, header, row_number):
     if kind in private or len(kind) > 60:
         raise Question("shifted_columns", f"Row {row_number}: the column system_order_type holds something that belongs in "
                        "another column. The value is not shown here.", column="system_order_type")
-    raise Question("system_order_type", f"Row {row_number}: the system order type {kind!r} is not one of the six that the "
+    raise Question("system_order_type", f"Row {row_number}: the system order type {kind!r} is not a word that the "
                    "venue documents. What does it mean?", value=kind)

@@ -1,18 +1,18 @@
 # What version 0.1 does not prove
 
-Status 2026-12-28, version 0.1.0rc1. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
+Status 2026-12-28, version 0.1.0rc2. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
 
 ## Never tried with real data
 | Requirement | What exists instead |
 |---|---|
 | Import of a real Kraken trades export | Columns from the help page, layout seen in a public test file, invented records |
-| Import of a real Backpack trades export | Its owner read the header line and the general form of one real file. Everything else is invented records |
+| Import of a real Backpack trades export | One real file was tried by its owner with 0.1.0rc1, on the owner's computer. The import stopped in row 2 with a question about the system order type `USER`, as it should with an unknown word. This version knows the word; the file has not been imported with it yet. Everything else is invented records |
 | An own log compared with a venue's file, both real | Invented records only. The public Hyperliquid records are the venue's own two lists against each other, which is not an independent reconciliation |
 
 ## Backpack's website export: not documented by the venue
-The app asks or says "unknown" at these points. No rule depends on a guess.
+The app asks, says "unknown" or names its basis at these points.
 - what the columns mean. They are read like the fields of the same name in the venue's API
-- how a system order type is written, and what stands there for an ordinary fill
+- the system order type. A real file holds `USER`. The venue explains this word and six for system orders as the origin of an update in its [order stream](https://docs.backpack.exchange/), not for this file. The app reads them in that sense and says so in the report. An empty field is shown as unknown, any other word stops the import
 - why an order identifier can be empty, and what a negative fee means
 - the text and form of the warning row of a file that was cut off. The recognition is tested on invented rows. A last row that is neither a fill nor a recognized warning stops the import with a question. If the venue cut a file without any warning row, the app could not notice
 
