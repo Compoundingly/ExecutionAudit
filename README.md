@@ -4,14 +4,14 @@ Checks your own trading records against the exchange's records, and shows the or
 
 You load an exchange export and your own order log in the browser. The app reports which records agree, conflict, are missing, are ambiguous, or are not covered by the files. You can save the result as a report with a hash. The same files and settings give the same hash again. Your files stay on your device.
 
-**Status: release candidate 0.1.0rc1, not released.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
+**Status: release candidate 0.1.0rc2, not released.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
 
 ## What it reads
 | Source | Files | Tested on |
 |---|---|---|
 | Hyperliquid | fills and order history, JSON | invented records, and public records of 106 accounts (108,895 orders, 187,230 fills), the venue's own two lists against each other |
 | Kraken | trades export, CSV | invented records only |
-| Backpack | the website's trades export, CSV; fills and order history as JSON, in the form of the venue's API | invented records only. The venue does not document the columns of the CSV |
+| Backpack | the website's trades export, CSV; fills and order history as JSON, in the form of the venue's API | CSV: one real file, imported by its owner on the owner's computer. This shows that it can be read, not that its numbers were checked against another source. The venue does not document the columns. JSON: invented records only |
 | Your own log | [documented CSV](docs/OWN-LOG.md), or any CSV whose columns you name in the app | invented records only |
 
 In Backpack's CSV, the columns with user, subaccount and client identifiers and the file name never reach a report or saved result; accounts and orders get neutral names. To see only whether a file imports, without any record in the answer: `PYTHONPATH=src python3 -m execution_audit --check FILE`.

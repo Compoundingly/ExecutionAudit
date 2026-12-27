@@ -1,18 +1,23 @@
 # What version 0.1 does not prove
 
-Status 2026-12-28, version 0.1.0rc1. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
+Status 2026-12-28, version 0.1.0rc2. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
 
 ## Never tried with real data
 | Requirement | What exists instead |
 |---|---|
 | Import of a real Kraken trades export | Columns from the help page, layout seen in a public test file, invented records |
-| Import of a real Backpack trades export | Its owner read the header line and the general form of one real file. Everything else is invented records |
 | An own log compared with a venue's file, both real | Invented records only. The public Hyperliquid records are the venue's own two lists against each other, which is not an independent reconciliation |
 
+## Tried with one real file only
+Backpack's trades export (CSV): one real file, imported by its owner on the owner's computer on 2026-12-28, without network and without permission to write. Before that it stopped twice with a question about the system order type, and version 0.1.0rc2 reads both forms. The import worked, gave the same result twice, and showed no private identifier in the report, the saved result or any row. This does not show
+- that the calculated numbers are right for that file. They were not compared with the venue or another tool
+- that a file of another account, another period or a file that was cut off can be read
+- anything about the browser app or a phone, because the command line was used
+
 ## Backpack's website export: not documented by the venue
-The app asks or says "unknown" at these points. No rule depends on a guess.
+The app asks, says "unknown" or names its basis at these points.
 - what the columns mean. They are read like the fields of the same name in the venue's API
-- how a system order type is written, and what stands there for an ordinary fill
+- the system order type. A real file holds `USER`, and writes the types of the venue's API in capitals with underscores, such as `FUTURE_EXPIRY` for `FutureExpiry`. The venue explains `USER` for its [order stream](https://docs.backpack.exchange/) and the types for its API, neither for this file. The app reads them in that sense and says so in the report. An empty field is shown as unknown, any other word stops the import
 - why an order identifier can be empty, and what a negative fee means
 - the text and form of the warning row of a file that was cut off. The recognition is tested on invented rows. A last row that is neither a fill nor a recognized warning stops the import with a question. If the venue cut a file without any warning row, the app could not notice
 

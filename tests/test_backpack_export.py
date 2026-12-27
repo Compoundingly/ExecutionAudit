@@ -9,6 +9,8 @@ from pathlib import Path
 from synthetic import EXPORT, PRIVATE, Input, analyze, as_file, bp_fill, bp_order, bx, bx_row, complete, covers, kraken, notes, outcomes, own
 from execution_audit import ImportStopped, Question, __main__
 from execution_audit.adapters.backpack import SYSTEM_TYPES
+from execution_audit.adapters.backpack_export import SPELLED
+from execution_audit.report import render
 from execution_audit.session import Session
 from test_random_records import ROUNDS, scenario
 
@@ -105,20 +107,49 @@ class Export(unittest.TestCase):
 
     def test_system_orders(self):
         # 3 ordinary and 5 from a system order. The order in the log is executed in full, half of it by the venue.
-        for name in SYSTEM_TYPES:
+        self.assertEqual(sorted(SPELLED), ["COLLATERAL_CONVERSION", "FUTURE_EXPIRY", "LIQUIDATE_POSITION_ON_ADL", "LIQUIDATE_POSITION_ON_BACKSTOP",
+                                           "LIQUIDATE_POSITION_ON_BOOK", "ORDER_BOOK_CLOSED"])
+        for name in [*SYSTEM_TYPES, *SPELLED]:
             result = analyze([bx(bx_row("1", 1, 0, "3"), bx_row("2", None, 1, "5", system_order_type=name))])
             metric = result.content["metrics"]
             self.assertEqual([m["buy"]["quantity"] for m in metric["venue_fills"]], ["3"])
-            self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [(name, "5")])
+            self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [(SPELLED.get(name, name), "5")])
         order = dict(record="order", at="09:00:00", quantity=8, order_id="O1", status="filled", remaining_quantity=0, ended="09:00:02",
                      decision_price=9)
-        for name, available in (("", True), ("FutureExpiry", False)):
+        for name, available in (("", True), ("USER", True), ("FutureExpiry", False), ("FUTURE_EXPIRY", False)):
             venue = bx(bx_row("1", 1, 0, "3"), bx_row("2", 1, 1, "5", system_order_type=name))
             result = analyze([venue, log(order)], complete(venue))
             self.assertEqual(outcomes(result), {("O3", "match"): 1})
             self.assertEqual(isinstance(result.content["metrics"]["orders"]["slippage"], list), available)
         # The empty identifier alone makes no system order.
         self.assertEqual(analyze([bx(bx_row("1", None, 0, "3"))]).content["metrics"]["system_fills"], [])
+
+    def test_the_words_of_the_export(self):
+        # 3 and 4 by the user, 5 by a system order. An empty field stays unknown and is counted, USER is not.
+        file = bx(bx_row("1", 1, 0, "3", system_order_type="USER"), bx_row("2", 2, 1, "4", system_order_type="USER"),
+                  bx_row("3", None, 2, "5", system_order_type="FUTURE_EXPIRY"))
+        result = analyze([file])
+        metric = result.content["metrics"]
+        self.assertEqual([m["buy"]["quantity"] for m in metric["venue_fills"]], ["7"])
+        self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [("FutureExpiry", "5")])
+        self.assertEqual(notes(result), ["D7", "D9"])
+        report = render(result).decode()
+        for basis in ("The column system_order_type holds USER. The venue explains this word for the order updates",
+                      "The column system_order_type holds FUTURE_EXPIRY, read as FutureExpiry. The venue documents"):
+            self.assertEqual(sum(line.startswith(basis) for line in result.content["about"]), 1)
+            self.assertIn(basis, report)
+        # The report says nothing about words that the file does not hold.
+        plain = analyze([bx(bx_row("1", 1, 0, "3"))])
+        self.assertFalse(any("holds" in line for line in plain.content["about"]))
+        # Only the exact words count. Everything else is still a question, words of the order stream included.
+        for other in ("user", "User", "USER ", "FUTURE", "Future_Expiry", "LIQUIDATION_AUTOCLOSE"):
+            self.stops(bx(bx_row("1", 1, 0, "3", system_order_type=other)), "system_order_type", Question)
+        # What the user stated in an earlier result stays the basis that is shown. It never turns a system order into an ordinary fill.
+        file = bx(bx_row("1", 1, 0, "3", system_order_type="USER"), bx_row("2", 2, 1, "4", system_order_type="FUTURE_EXPIRY"))
+        stated = analyze([file], {"files": {file.sha256: {"ordinary_types": ["USER", "FUTURE_EXPIRY"]}}}).content
+        self.assertEqual([line for line in stated["about"] if line.startswith("You stated")],
+                         ["You stated that the system order type 'USER' marks an ordinary fill."])
+        self.assertEqual([m["system_order_type"] for m in stated["metrics"]["system_fills"]], ["FutureExpiry"])
 
     def test_system_orders_in_the_api_files(self):
         fills = as_file([bp_fill(1, 1, 0, "3"), bp_fill(2, 2, 1, "5", systemOrderType="LiquidatePositionOnBook")], "synthetic-a.json")
