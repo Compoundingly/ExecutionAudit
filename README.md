@@ -4,13 +4,14 @@ Checks your own trading records against the exchange's records, and shows the or
 
 You load an exchange export and your own order log in the browser. The app reports which records agree, conflict, are missing, are ambiguous, or are not covered by the files. You can save the result as a report with a hash. The same files and settings give the same hash again. Your files stay on your device.
 
-**Status: early preview, version 0.1.0.dev4.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
+**Status: early preview, version 0.1.0.dev5.** It works from file to report, but it has been tested mostly on invented records, and formats can still change. Do not base tax or accounting decisions on it.
 
 ## What it reads
 | Source | Files | Tested on |
 |---|---|---|
 | Hyperliquid | fills and order history, JSON | invented records, and public records of 106 accounts (108,895 orders, 187,230 fills), the venue's own two lists against each other |
 | Kraken | trades export, CSV | invented records only |
+| Backpack | fills and order history as JSON, in the form of the venue's API. Its website's CSV is not supported yet | invented records only |
 | Your own log | [documented CSV](docs/OWN-LOG.md) | invented records only |
 
 It calculates average prices, fees per currency and duplicates from fills, and fill rate, slippage and timing where your log has the data. What is missing is shown as "not available", never as zero.

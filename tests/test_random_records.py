@@ -8,7 +8,9 @@ import random
 import unittest
 from fractions import Fraction
 
-from synthetic import BASE, DAY, Input, analyze, as_file, complete, covers, hl_fill, hl_order, kraken, outcomes, own
+from synthetic import (
+    BASE, DAY, Input, analyze, as_file, bp_fill, bp_order, complete, covers, hl_fill, hl_order, kraken, outcomes, own,
+)
 
 ROUNDS = 150
 
@@ -151,7 +153,8 @@ class RandomRecords(unittest.TestCase):
         from execution_audit import ImportStopped
 
         _, venue, log, _ = scenario(3)
-        samples = [kraken(*venue).data, own(*log).data, as_file([hl_fill(1, 1, 0, "1")]).data, as_file([hl_order(1, 0, "1", "0", "filled", 1)]).data]
+        samples = [kraken(*venue).data, own(*log).data, as_file([hl_fill(1, 1, 0, "1")]).data, as_file([hl_order(1, 0, "1", "0", "filled", 1)]).data,
+                   as_file([bp_fill(1, 1, 0, "1")]).data, as_file([bp_order(1, 0, "1", "1", "Filled")]).data]
         r, stopped = random.Random(7), 0
         for _ in range(1500):
             data = bytearray(r.choice(samples))

@@ -35,3 +35,21 @@ summary { cursor: pointer; } summary > span { display: block; } summary strong {
 dt { color: var(--soft); } dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, monospace; min-height: 1.2em; }
 .period { border-top: 1px solid var(--line); } .period h3 { overflow-wrap: anywhere; }
 .summary { min-width: 40rem; }
+/* Fingers need more room than a mouse. */
+@media (pointer: coarse) {
+  button, .button, select, input[type='date'], summary { min-height: 44px; }
+  .button { display: inline-flex; align-items: center; }
+}
+/* On a phone every row of a wide table becomes a small list with its own labels. */
+@media (max-width: 44rem) {
+  section { padding: 1rem; }
+  .summary { min-width: 0; }
+  .wide, .wide tbody, .wide tr, .wide th, .wide td { display: block; }
+  .wide thead { display: none; }
+  .wide tr { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+  .wide th, .wide td { border: 0; padding: .15rem 0; }
+  .wide td[data-label] { display: flex; gap: .8rem; align-items: center; }
+  .wide td[data-label]::before { content: attr(data-label); color: var(--soft); flex: 0 0 8rem; }
+  .wide td[data-label]:empty { display: none; }
+  .wide td:first-child { font-weight: 600; }
+}

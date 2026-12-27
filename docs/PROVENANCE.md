@@ -10,8 +10,8 @@ Where everything in this repository comes from. Add a line in the same pull requ
 | Hyperliquid record fields, statuses and limits | public API documentation of the venue, pages "Info endpoint" and "Subscriptions", read 2026-12-26 | facts only, no text copied |
 | Kraken export columns | Kraken support page "Trades History FAQ"; layout seen in a public test file, not copied. Not yet checked against a current export | facts only |
 | Files in `examples/` and all test data, `tests/recompute/synthetic-inputs*.json` included | invented for this project | Apache-2.0 |
-| Backpack record fields | public third-party copy of the API description | facts only, to be confirmed against the official documentation |
-| Binance and Interactive Brokers columns | public third-party parsers and examples, no code copied | facts only |
+| Backpack record fields, statuses and times | public API documentation of the venue, "Get fill history" and "Get order history", read 2026-12-26; one status from its client library `bpx-api-types` 0.23.0 (Apache-2.0) | facts only, no text or code copied. Not yet compared with a real file |
+| Binance, Bybit and Interactive Brokers columns | public third-party parsers and examples, BittyTax (AGPL-3.0) among them, no code copied | facts only |
 | `tests/recompute/independent.py` | written by OpenAI Codex for this project, from `tests/recompute/RULES.md`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
 
 Build dependency: `actions/checkout` by GitHub, MIT, pinned to a commit. Community files and `tools/` were written for this project.
@@ -25,7 +25,7 @@ Runtime dependencies of the browser app, unchanged from the npm registry and pin
 
 Pyodide's npm package also lists `ws` and `@types/emscripten` (both MIT); the app does not ship them.
 
-Build and test only: TypeScript 7.1.2 (Apache-2.0), Vite 8.4.6 (MIT), Playwright 1.63.0 (Apache-2.0), React type definitions (MIT). Their transitive packages carry MIT, ISC, BSD-3-Clause, Apache-2.0 or MPL-2.0 according to the lock file. Install scripts are switched off.
+Build and test only: TypeScript 7.1.2 (Apache-2.0), Vite 8.4.6 (MIT), Playwright 1.66.1 (Apache-2.0), React type definitions (MIT). Their transitive packages carry MIT, ISC, BSD-3-Clause, Apache-2.0 or MPL-2.0 according to the lock file. Install scripts are switched off.
 
 General verification ideas in `docs/SPEC.md` (state guarantees and assumptions openly, tie them to checks, keep the trusted part small) were considered after reading the public readme pages of `aeyakovenko/percolator` and `aeyakovenko/percolator-lean`, both Apache-2.0. No text, code, terms or structure were taken.
 

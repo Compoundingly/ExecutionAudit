@@ -58,6 +58,7 @@ class Order(Record):
     quantity: Decimal = None
     limit_price: Decimal = None
     remaining: Decimal = None
+    executed: Decimal = None  # only if the source states it
     time: int = None
     status: str = None
     source_status: str = None

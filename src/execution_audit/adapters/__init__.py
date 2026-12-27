@@ -1,11 +1,11 @@
 """One module per source. Each holds its data contract and turns rows into canonical records."""
 from ..errors import ImportStopped
 from ..reading import read_csv, read_json_list
-from . import hyperliquid, kraken, own_log
+from . import backpack, hyperliquid, kraken, own_log
 
 ADAPTERS = {
     module.NAME: module
-    for module in (kraken, hyperliquid.fills, hyperliquid.orders, own_log)
+    for module in (kraken, hyperliquid.fills, hyperliquid.orders, backpack.fills, backpack.orders, own_log)
 }
 
 
@@ -25,7 +25,7 @@ def read(data, sha256, account, ignored=()):
             return adapter.load(data, sha256, account, header, rows, first_row, frozenset(ignored))
     raise ImportStopped(
         "unknown_format",
-        "This file is not a format the tool knows. Supported: Kraken trades CSV, Hyperliquid fills "
-        "and order history JSON, and the own-log CSV.",
+        "This file is not a format the tool knows. Supported: Kraken trades CSV, Hyperliquid and "
+        "Backpack fills and order history JSON, and the own-log CSV.",
         columns=sorted(names)[:50],
     )

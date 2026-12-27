@@ -16,7 +16,7 @@ from ..model import (
     BUY, CANCELLED, FILLED, OPEN, REJECTED, SELL, VENUE_FILE, Coverage, Fill, Order, Source,
 )
 from ..values import number, utc_milliseconds
-from .common import check_fields, one_of, positive, present
+from .common import check_fields, not_negative, one_of, positive, present
 
 VERSION = "1"
 CHECKED = "2026-12-26"
@@ -112,13 +112,6 @@ def load_orders(data, sha256, account, header, rows, first_row, ignored):
         ))
     source.ignored = sorted(found)
     return source
-
-
-def not_negative(value, where):
-    """Zero is a real price here: an outcome market can settle worthless (seen in real records)."""
-    if value < 0:
-        raise ImportStopped("not_positive", f"{where}: the price is negative.")
-    return value
 
 
 def identifier(value, what, where):

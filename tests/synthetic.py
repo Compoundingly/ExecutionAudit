@@ -58,8 +58,25 @@ def hl_order(oid, second, original, remaining, status, end, reduce_only=False, *
     return {"order": order, "status": status, "statusTimestamp": BASE + end * 1000}
 
 
-def as_file(rows):
-    return Input("synthetic-hyperliquid.json", json.dumps(rows).encode())
+def as_file(rows, name="synthetic-hyperliquid.json"):
+    return Input(name, json.dumps(rows).encode())
+
+
+def bp_fill(trade, order, second, quantity, price="10", side="Bid", **more):
+    return {"clientId": None, "fee": "0.01", "feeSymbol": "USDC", "isMaker": False, "orderId": str(order), "price": price,
+            "quantity": quantity, "side": side, "symbol": "SYN_USDC", "systemOrderType": None,
+            "timestamp": bp_time(second), "tradeId": trade, **more}
+
+
+def bp_order(order, second, quantity, executed, status, **more):
+    return {"clientId": None, "createdAt": bp_time(second), "executedQuantity": executed, "executedQuoteQuantity": "0",
+            "expiryReason": None, "id": str(order), "orderType": "Limit", "postOnly": False, "price": "10", "quantity": quantity,
+            "quoteQuantity": None, "selfTradePrevention": "RejectTaker", "side": "Bid", "status": status, "strategyId": None,
+            "symbol": "SYN_USDC", "systemOrderType": None, "timeInForce": "GTC", "triggerPrice": None, "triggerQuantity": None, **more}
+
+
+def bp_time(second):
+    return f"2026-01-05T{9 + second // 3600:02d}:{second // 60 % 60:02d}:{second % 60:02d}.250"
 
 
 def complete(*inputs, period=DAY):
@@ -80,5 +97,5 @@ def notes(result):
     return sorted(n["rule"] for n in result.content["notes"])
 
 
-__all__ = ["BASE", "DAY", "Input", "analyze", "as_file", "complete", "covers", "hl_fill", "hl_order", "kraken",
+__all__ = ["BASE", "DAY", "Input", "analyze", "as_file", "bp_fill", "bp_order", "complete", "covers", "hl_fill", "hl_order", "kraken",
            "notes", "outcomes", "own"]

@@ -88,7 +88,7 @@ def order_metrics(work):
 def fill_rate(pairs):
     groups = defaultdict(list)
     for order, found in pairs:
-        if order.status in FINAL:
+        if order.status in FINAL and order.quantity is not None:
             groups[scope(order)].append((order.quantity, total(f.quantity for f in found)))
     result = []
     for key, rows in sorted(groups.items()):

@@ -34,6 +34,13 @@ def positive(value, what, where):
     return value
 
 
+def not_negative(value, where):
+    """Zero is a real price: an outcome market can settle worthless (seen in Hyperliquid's records)."""
+    if value < 0:
+        raise ImportStopped("not_positive", f"{where}: the price is negative.")
+    return value
+
+
 def present(value, what, where):
     if value is None or value == "":
         raise ImportStopped("missing_value", f"{where}: the {what} is empty.")

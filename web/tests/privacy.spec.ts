@@ -1,6 +1,8 @@
 // R4 and GA-8: imported records never leave the device.
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { choose, KRAKEN, open, OWN, saved, upload } from './helpers'
 
@@ -34,13 +36,30 @@ async function workflow(page: Page) {
   expect((await saved(page, 'Save full result as JSON')).toString()).toContain(MARKER)
 }
 
-const local = (entry: string) => / (blob:)?http:\/\/localhost:417[34]\//.test(entry)
+const dist = join(import.meta.dirname, '../dist')
+const origin = (page: Page) => new URL(page.url()).origin
+
+test('the served files are the built ones, with the security headers', async ({ page, request, baseURL }) => {
+  await page.goto('./')
+  for (const name of readdirSync(dist, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dist.length + 1))) {
+    const response = await request.get(new URL(name, baseURL).href)
+    expect(response.ok(), name).toBe(true)
+    expect((await response.body()).equals(readFileSync(join(dist, name))), name).toBe(true)
+  }
+  const headers = (await request.get(baseURL!)).headers()
+  const policy = /Content-Security-Policy" content="([^"]+)"/.exec(readFileSync(join(dist, 'index.html'), 'utf8'))![1]
+  expect(headers['content-security-policy']).toBe(`${policy}; frame-ancestors 'none'`)
+  expect(headers['x-content-type-options']).toBe('nosniff')
+  expect(headers['referrer-policy']).toBe('no-referrer')
+  expect(headers['set-cookie']).toBeUndefined()
+})
 
 test('no request after the import, and nothing outside the own origin at any time', async ({ context, page }) => {
   const seen = record(context, page)
   await open(page)
   expect(seen.length).toBeGreaterThan(5)
-  expect(seen.filter((entry) => !local(entry))).toEqual([])
+  const own = [` ${origin(page)}/`, ` blob:${origin(page)}/`]
+  expect(seen.filter((entry) => !own.some((start) => entry.includes(start)))).toEqual([])
   const before = seen.length
   await workflow(page)
   await page.waitForTimeout(1000)
@@ -50,7 +69,7 @@ test('no request after the import, and nothing outside the own origin at any tim
   expect(page.url()).not.toContain(MARKER)
 })
 
-test('the whole workflow runs without network or server', async ({ context, page, browserName }) => {
+test('the whole workflow runs without network or server @local', async ({ context, page, browserName }) => {
   const server = spawn('node', ['serve.mjs'], { env: { ...process.env, PORT: '4175' }, stdio: ['ignore', 'pipe', 'inherit'] })
   try {
     await once(server.stdout, 'data')
@@ -71,7 +90,7 @@ test('nothing stays in browser storage', async ({ context, page }) => {
   await workflow(page)
   await page.close()
   const next = await context.newPage()
-  await next.goto('/')
+  await next.goto('./')
   const stored = await next.evaluate(async () => ({
     local: { ...localStorage }, session: { ...sessionStorage }, cookies: document.cookie,
     databases: indexedDB.databases ? await indexedDB.databases() : [],
@@ -108,7 +127,7 @@ test('the security policy refuses every other destination', async ({ page }) => 
   ])
 })
 
-test('negative control: the recording catches a deliberate leak', async ({ context, page }) => {
+test('negative control: the recording catches a deliberate leak @local', async ({ context, page }) => {
   // dist-leak is the same app, built with one line that sends the file name to its own server.
   const seen = record(context, page)
   await open(page, 'http://localhost:4174/')

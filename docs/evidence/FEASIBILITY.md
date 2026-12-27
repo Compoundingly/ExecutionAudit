@@ -19,7 +19,7 @@ Both lists come from the same venue, so this tests the method, not independence.
 |---|---|---|---|
 | Hyperliquid API | yes, 2,000 newest | `oid`, `tid`, `cloid` | 10,000 newest fills; docs |
 | Kraken trades CSV | not exportable as a file; API has closed orders | `ordertxid`, `txid` | fee may differ from the ledger, per Kraken support; layout confirmed on 18 public fixture rows, whose origin (real or invented) is unknown |
-| Backpack API | yes | `orderId`, `tradeId` (optional), `clientId` | read from a third-party copy of the spec; needs a key. CSV export exists on the Trades tab, its columns are NOT verified |
+| Backpack API | yes | `orderId`, `tradeId` (optional), `clientId` | read from a third-party copy of the spec, later compared with the official documentation; needs a key. CSV export exists on the Trades tab, its columns are NOT verified |
 | Binance spot trade CSV | separate order file | none: Date, Pair, Side, Price, Executed, Amount, Fee | cannot be linked with certainty; layout from third-party files |
 | IBKR Flex | not checked | `orderID`, `execID`, `tradeID` | seen in a third-party parser only |
 
