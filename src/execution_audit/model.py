@@ -45,7 +45,8 @@ class Fill(Record):
     order_id: str = None
     client_id: str = None
     liquidity: str = None
-    fees: tuple = ()  # (amount, currency or None, kind); a rebate is negative
+    fees: tuple = ()  # (amount, currency or None, kind), with the sign of the source
+    system_type: str = None  # the venue's own order that caused this fill
 
 
 @record
@@ -67,6 +68,7 @@ class Order(Record):
     client_id: str = None
     order_type: str = None
     reduce_only: bool = None
+    system_type: str = None
     decision_price: Decimal = None
     decision_time: int = None
     sent_time: int = None
@@ -112,8 +114,14 @@ class Source:
         self.coverage = {}  # "fill" or "order" -> Coverage
         self.row_limit = None
         self.ignored = []
+        self.cut_off = None  # the row in which the venue says that it left out the rest
+        self.notes = []  # (rule, message, rows)
+        self.about = []  # sentences every result with this file must carry
+        self.columns = {}  # column in the file -> own-log field, if the user named them
+        self.view = None  # cleans a row before it is shown
 
     def raw(self, row):
-        """The original record, exactly as the file has it."""
+        """The original record, as the file has it, without identifiers if a file holds private ones."""
         entry = self.rows[row - self.first_row]
-        return dict(zip(self.header, entry)) if self.header else entry
+        entry = dict(zip(self.header, entry)) if self.header else entry
+        return self.view(entry, row) if self.view else entry

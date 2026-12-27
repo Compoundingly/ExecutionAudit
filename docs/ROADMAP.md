@@ -3,11 +3,9 @@
 No dates are promised. What works today is in the [readme](../README.md).
 
 ## Before release 0.1
-- Backpack's website export, once its columns are known
-- a screen to map the columns of any order log
-- adding files to an earlier analysis
-- documented Python API and changelog
-- a comparison with a general language model on the same files with planted errors: correct findings, false alarms, same answer when repeated. If this tool is not clearly better, its scope is reconsidered
+- a test of Backpack's website export with a real file
+- a second independent recomputation, of the rules that changed for Backpack
+- no new functions: in a [comparison with a general language model](evidence/G3-language-model.md) on invented files, this tool was not clearly better at finding errors. The test with users has to show whether the same answer every time, and files that stay on the device, are enough
 - a test with real users, and with a current real Kraken export
 
 ## After that

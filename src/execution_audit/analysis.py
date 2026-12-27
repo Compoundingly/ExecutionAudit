@@ -4,15 +4,16 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 
-from . import __version__, adapters, metrics
+from . import __version__, adapters, mapping, metrics
+from .earlier import FORMAT
 from .errors import ImportStopped, Question
 from .model import OWN_LOG, VENUE_FILE, Coverage
+from .protect import name_the_accounts, name_the_orders
 from .reconcile import OUTCOMES, RULES, Reconciliation
 from .values import show_time, utc_text
 
-FORMAT = "execution-audit-result/1"
-DEFAULTS = {"account": "main", "time_tolerance_ms": 5000, "instruments": {}, "files": {}}
-FILE_SETTINGS = {"ignore_fields", "complete_from", "complete_to"}
+DEFAULTS = {"account": "main", "time_tolerance_ms": 5000, "instruments": {}, "files": {}, "accounts": {}}
+FILE_SETTINGS = {"ignore_fields", "complete_from", "complete_to", "ordinary_types", "mapping"}
 
 
 class Input:
@@ -54,6 +55,7 @@ class Analysis:
                 for (c, k), found in sorted(counts.items())
             ],
             "independent": any(c == "own_log_against_venue" for c, _ in counts),
+            "about": sorted({line for s in self.sources for line in s.about}),
             "not_compared": self.work.not_compared,
             "findings": [self.describe_finding(f) for f in self.work.findings if f.outcome != "match"],
             "matches": [[f.rule, f.comparison, self.refs(f.left), self.refs(f.right)]
@@ -61,6 +63,7 @@ class Analysis:
             "notes": [{"rule": n.rule, "message": n.message, "records": self.refs(n.refs)} for n in self.work.notes],
             "metrics": {
                 "venue_fills": metrics.fill_metrics(self.work.venue),
+                "system_fills": metrics.system_fill_metrics(self.work.venue),
                 "own_fills": metrics.fill_metrics(self.work.own),
                 "orders": metrics.order_metrics(self.work),
             },
@@ -73,7 +76,8 @@ class Analysis:
         return {
             "number": self.number[source.sha256], "sha256": source.sha256, "bytes": source.size,
             "role": source.role, "venue": source.venue, "adapter": source.adapter, "adapter_version": adapter.VERSION,
-            "contract_checked": adapter.CHECKED, "ignored_fields": source.ignored,
+            "accounts": sorted({r.account for r in (*source.fills, *source.orders, *source.events)}),
+            "cut_off_at_row": source.cut_off, "contract_checked": adapter.CHECKED, "ignored_fields": source.ignored,
             "records": {"fills": len(source.fills), "orders": len(source.orders), "events": len(source.events)},
             "first_record": show_time(min(times)), "last_record": show_time(max(times)),
             "coverage": {k: {"from": show_time(c.start), "to": show_time(c.end), "basis": c.basis}
@@ -96,6 +100,13 @@ class Analysis:
         """The saved result. Everything under "content" is hashed; file names are labels outside it."""
         return (b'{"content":' + canonical(self.content) + b',"content_sha256":"' + self.sha256.encode()
                 + b'","file_names":' + canonical(self.names) + b"}\n")
+
+
+def shown_names(inputs):
+    """File names as labels. The name of a file with private columns can hold the name of an account."""
+    private = sorted(i.sha256 for i in inputs if adapters.has_private_columns(i.data))
+    return {i.sha256: f"export {private.index(i.sha256) + 1}, file name left out" if i.sha256 in private else i.name
+            for i in inputs}
 
 
 def canonical(value):
@@ -135,7 +146,7 @@ def _analyze(inputs, settings):
     for sha256, item in unique.items():
         own = settings["files"].get(sha256, {})
         try:
-            source = adapters.read(item.data, sha256, settings["account"], own.get("ignore_fields", ()))
+            source = adapters.read(item.data, sha256, own.get("ignore_fields", ()), own.get("ordinary_types", ()), own.get("mapping"))
             state_period(source, own)
         except ImportStopped as problem:
             problem.details = {**problem.details, "file": sha256}
@@ -143,10 +154,12 @@ def _analyze(inputs, settings):
         sources.append(source)
     sources.sort(key=lambda s: (s.role != VENUE_FILE, s.adapter, s.sha256))
     name_the_venue(sources)
+    name_the_accounts(sources, settings)
+    name_the_orders(sources)
     name_the_instruments(sources, settings["instruments"])
     work = Reconciliation(sources, settings["time_tolerance_ms"] * 1_000_000).run()
     check_nothing_was_lost(work)
-    return Analysis(sources, settings, work, {s.sha256: unique[s.sha256].name for s in sources})
+    return Analysis(sources, settings, work, shown_names(unique.values()))
 
 
 def read_settings(given):
@@ -162,6 +175,9 @@ def read_settings(given):
         else "account must be a text." if not isinstance(settings["account"], str) or not settings["account"]
         else "instruments must map own names to venue names." if not isinstance(settings["instruments"], dict)
         or not all(isinstance(v, str) for v in settings["instruments"].values())
+        else "accounts must hold the files it was answered for, and names."
+        if not isinstance(settings["accounts"], dict) or settings["accounts"].keys() - {"files", "names"}
+        or not isinstance(settings["accounts"].get("names", {}), dict)
         else "files must map a file hash to its settings." if not isinstance(settings["files"], dict)
         or any(not isinstance(v, dict) or v.keys() - FILE_SETTINGS for v in settings["files"].values())
         else None
@@ -170,12 +186,15 @@ def read_settings(given):
         raise ImportStopped("settings", problem)
     files = {}
     for sha256, own in settings["files"].items():
-        ignored = own.get("ignore_fields", [])
-        if not isinstance(ignored, (list, tuple)) or not all(isinstance(n, str) for n in ignored):
-            raise ImportStopped("settings", "ignore_fields must be a list of field names.")
+        lists = {name: own.get(name, []) for name in ("ignore_fields", "ordinary_types")}
+        for name, value in lists.items():
+            if not isinstance(value, (list, tuple)) or not all(isinstance(n, str) for n in value):
+                raise ImportStopped("settings", f"{name} must be a list of texts.")
         if not all(isinstance(own.get(k, ""), str) for k in ("complete_from", "complete_to")):
             raise ImportStopped("settings", "A complete period must be written as text.")
-        files[sha256] = {**own, **({"ignore_fields": sorted(set(ignored))} if ignored else {})}
+        if "mapping" in own and (problem := mapping.check(own["mapping"])):
+            raise ImportStopped("settings", problem)
+        files[sha256] = {**{k: v for k, v in own.items() if k not in lists}, **{k: sorted(set(v)) for k, v in lists.items() if v}}
     files = {sha256: own for sha256, own in files.items() if own}
     return {**settings, "instruments": dict(settings["instruments"]), "files": files}
 
@@ -187,6 +206,8 @@ def state_period(source, own):
         return
     if start is None or end is None:
         raise ImportStopped("settings", "A complete period needs a start and an end.")
+    if source.cut_off:
+        raise ImportStopped("cut_off", "The venue cut this file off, so it cannot be complete. Export shorter periods instead.")
     start, end = (utc_text(t, "Complete period", zone_required=True) for t in (start, end))
     if start >= end:
         raise ImportStopped("settings", "The complete period ends before it starts.")

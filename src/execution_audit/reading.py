@@ -32,38 +32,51 @@ def text_of(data):
     return text
 
 
-def read_csv(data):
-    """Return (header, rows). Row 1 is the header, as in a spreadsheet, so rows[0] is row 2."""
+def read_csv(data, separator=","):
+    """Return (header, rows, last). Row 1 is the header, as in a spreadsheet, so rows[0] is row 2.
+
+    last is a last row with another number of fields, or None. Only an adapter can say what it means.
+    """
     csv.field_size_limit(MAX_FIELD)
-    reader = csv.reader(io.StringIO(text_of(data), newline=""), strict=True)
+    reader = csv.reader(io.StringIO(text_of(data), newline=""), delimiter=separator, strict=True)
     rows = []
-    header = None
+    header = last = None
     number = 0
     try:
         for number, row in enumerate(reader, 1):
             if header is None:
-                header = check_header(row)
+                header = check_header(row, separator)
                 continue
+            if last is not None:
+                raise broken_row(number - 1, last, header)
             if len(row) != len(header):
-                raise ImportStopped(
-                    "broken_row", f"Row {number} has {len(row)} fields, the header has {len(header)}."
-                )
+                last = row
+                continue
             if len(rows) >= MAX_ROWS:
                 raise ImportStopped("too_many_rows", f"The file has more than {MAX_ROWS} rows.")
             rows.append(row)
     except csv.Error as error:
         raise ImportStopped("broken_csv", f"Row {number + 1} cannot be read as CSV: {error}.") from None
-    return header, rows
+    return header, rows, last
 
 
-def check_header(row):
+def broken_row(number, row, header):
+    return ImportStopped("broken_row", f"Row {number} has {len(row)} fields, the header has {len(header)}.")
+
+
+def shown_name(name):
+    """A header cell as text for a message. A file without a header would show the values of a record."""
+    return "(a value, not shown)" if re.search(r"[0-9]{3}", name) else name[:60]
+
+
+def check_header(row, separator):
     if len(row) > MAX_COLUMNS:
         raise ImportStopped("too_many_columns", f"The file has more than {MAX_COLUMNS} columns.")
-    if len(row) == 1 and (";" in row[0] or "\t" in row[0]):
-        raise ImportStopped("separator", "The columns are not separated by commas.")
+    if len(row) == 1 and any(other in row[0] for other in ",;\t|"):
+        raise ImportStopped("separator", "The columns are separated by another sign.")
     repeated = sorted({name for name in row if row.count(name) > 1})
     if repeated:
-        raise ImportStopped("repeated_column", f"The column {repeated[0][:60]!r} appears more than once.")
+        raise ImportStopped("repeated_column", f"The column {shown_name(repeated[0])!r} appears more than once.")
     return row
 
 

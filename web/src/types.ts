@@ -1,8 +1,21 @@
 export const OUTCOMES = ['conflict', 'missing', 'ambiguous', 'not_covered', 'match'] as const
 export type Outcome = (typeof OUTCOMES)[number]
 
-export type FileSettings = { ignore_fields?: string[]; complete_from?: string; complete_to?: string }
-export type Settings = { instruments: Record<string, string>; files: Record<string, FileSettings> }
+export type Mapping = {
+  separator?: string
+  columns?: Record<string, string>
+  constants?: Record<string, string>
+  values?: Record<string, Record<string, string>>
+  time_format?: string
+  time_zone?: string
+  decimal?: string
+}
+export type FileSettings = { ignore_fields?: string[]; complete_from?: string; complete_to?: string; ordinary_types?: string[]; mapping?: Mapping }
+export type Settings = {
+  instruments: Record<string, string>
+  files: Record<string, FileSettings>
+  accounts?: { files: string[]; names: Record<string, string> }
+}
 
 export type Problem = {
   kind: 'question' | 'stopped'
@@ -13,6 +26,10 @@ export type Problem = {
     fields?: string[]
     columns?: string[]
     instruments?: { name: string; choices: string[]; suggestion: string | null }[]
+    accounts?: { name: string; file: string; row: number; choices: string[]; suggestion: string | null }[]
+    files?: string[]
+    value?: string
+    words?: { field: string; values: string[]; choices: string[] }[]
   }
 }
 export type SourceFile = {
@@ -24,6 +41,8 @@ export type SourceFile = {
   first_record: string
   last_record: string
   ignored_fields: string[]
+  accounts: string[]
+  cut_off_at_row: number | null
   coverage: Record<string, { from: string; to: string; basis: string }>
 }
 export type Line = { comparison: string; records: string } & Record<Outcome, number>
@@ -31,22 +50,27 @@ export type NotAvailable = { available: false; needs: string }
 type Side = { fills: number; quantity: string; average_price: string; notional: string } | null
 export type FillMetric = {
   instrument: string
+  account: string
+  system_order_type?: string
   contradicting_fills_left_out: number
   buy: Side
   sell: Side
   fees: { by_currency: { amount: string; currency: string | null }[]; fills_without_fee: number }
 }
-type Rate = { instrument: string; orders: number; ordered: string; executed: string; rate: string | null }
-type Slip = { instrument: string; orders: number; basis_points: string; cost_in_quote_currency: string }
+type Rate = { instrument: string; account: string; orders: number; ordered: string; executed: string; rate: string | null }
+type Slip = { instrument: string; account: string; orders: number; basis_points: string; cost_in_quote_currency: string }
 type Timing = NotAvailable | { available: true; orders: number; milliseconds: { smallest: string; median: string; largest: string } }
 export type Content = {
+  software: string
   files: SourceFile[]
+  about: string[]
   independent: boolean
   summary: Line[]
   not_compared: string[]
   notes: { rule: string; message: string; records: [number, number][] }[]
   metrics: {
     venue_fills: FillMetric[]
+    system_fills: FillMetric[]
     own_fills: FillMetric[]
     orders: {
       fill_rate: NotAvailable | Record<string, Rate[]>
@@ -56,14 +80,22 @@ export type Content = {
     }
   }
 }
-export type Overview = { content: Content; sha256: string; file_names: Record<string, string> }
-export type Answer = Overview | { problem: Problem; file_names: Record<string, string> }
+export type Since = {
+  sha256: string
+  software: string
+  added: string[]
+  gone: number
+  lines: { comparison: string; records: string; outcome: Outcome; new: number; changed: number; same: number }[]
+}
+export type Overview = { content: Content; sha256: string; file_names: Record<string, string>; settings: Settings; earlier: Since | null }
+export type Answer = Overview | { problem: Problem; file_names: Record<string, string>; settings: Settings }
 
 export type Evidence = { file: string; row: number; original: Record<string, string> }
 export type Finding = {
   outcome: Outcome
   rule: string
   meaning: string
+  since: string | null
   comparison: string
   identifier: string | null
   time: string

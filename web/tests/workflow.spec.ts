@@ -142,3 +142,100 @@ test('Backpack fills and orders are checked against each other and against the l
   await expect(count('Match', "Venue's own lists against each other")).toHaveText('1')
   await expect(count('Conflict', "Venue's own lists against each other")).toHaveText('1')
 })
+
+test('Backpack website export: asked about, shown without identifiers, and never complete after a cut', async ({ page }) => {
+  const header = 'client_id,fee,is_bid,is_maker,order_id,price,quantity,subaccount_id,symbol,system_order_type,timestamp,trade_id,user_id,fee_asset'
+  const row = (trade: string, order: string, type: string, account = 'A') => `${order && `SYN-CLIENT-${order}`},0.01,true,false,${order && `SYN-ORDER-${order}`},10,2,`
+    + `SYN-SUB-${account},SYN_USDC,${type},2026-01-05T09:00:0${trade}.250+00:00,${trade},SYN-USER-1,USDC`
+  await open(page)
+  await choose(page,
+    upload('synthetic_SYNSUBNAME_trades.csv', [header, row('1', '7', 'SYNWORD'), row('2', '', 'FutureExpiry'), row('3', '8', '', 'B'), 'WARNING: rows left out'].join('\n')),
+    upload('synthetic-own-log.csv', `${OWN}\nfill,2026-01-05T09:00:01Z,SYN_USDC,buy,3,10,SYN-ORDER-7,1`))
+  await expect(page.getByRole('alert')).toContainText("the system order type 'SYNWORD'")
+  await page.getByRole('button', { name: 'marks an ordinary fill' }).click()
+  await expect(page.getByRole('alert')).toContainText('Records with the same identifier are in account A.')
+  await page.getByLabel(/^The account that synthetic-own-log.csv/).selectOption('account A')
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('It proves no absence.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Yes, that is true' })).toHaveCount(1) // the log only
+  await expect(page.getByRole('heading', { name: 'Venue fills from system orders, shown apart' })).toBeVisible()
+  await page.getByRole('button', { name: /^Conflict: 1/ }).click()
+  await page.locator('details').first().click()
+  await expect(page.locator('dd', { hasText: 'order 1' })).toHaveCount(2) // the same order in both rows
+  const shown = await page.locator('main').innerText()
+  const outputs = [shown.replace(/^.*\bRemove$/gm, '').replace('synthetic_SYNSUBNAME_trades.csv', ''), // the list of chosen files, on this screen only
+    (await saved(page, 'Save report')).toString(), (await saved(page, 'Save full result as JSON')).toString()]
+  for (const text of outputs) {
+    expect(text).not.toMatch(/SYN-(CLIENT|ORDER|SUB|USER)|SYNSUBNAME/)
+    expect(text).toContain('left out on purpose')
+  }
+})
+
+test('a log with other columns is named once, saved, and read again with the saved mapping', async ({ page }) => {
+  const log = (name: string) => upload(name, 'When;Coin;B/S;Amount;Px;Note\n05.01.2026 10:05:00;SYNUSD;L;1,5;100,5;x\n05.01.2026 10:06:00;SYNUSD;S;2;101;\n')
+  await open(page)
+  await choose(page, log('synthetic-other-log.csv'))
+  await expect(page.getByRole('heading', { name: 'What do the columns of your log mean?' })).toBeVisible()
+  await page.getByLabel('The columns are separated by a').selectOption('comma')
+  await expect(page.getByText('separated by another sign')).toBeVisible()
+  await page.getByLabel('The columns are separated by a').selectOption('semicolon')
+  const use = page.getByRole('button', { name: 'Use this mapping' })
+  const meaning = (column: string, label: string) => page.getByLabel(`Meaning of ${column}`).selectOption({ label })
+  await meaning('When', 'Time')
+  await meaning('Coin', 'Instrument')
+  await meaning('B/S', 'Buy or sell')
+  await meaning('Amount', 'Quantity')
+  await meaning('Px', 'Price')
+  await page.getByLabel('No column says the kind of record. Every row is').selectOption('a fill')
+  await page.getByLabel('Times are written as').selectOption('day-month-year')
+  await page.getByLabel('The decimal sign is a').selectOption(',')
+  expect(await page.evaluate(() => [...document.querySelectorAll('select')].every((s) => s.getBoundingClientRect().right <= innerWidth - 16))).toBe(true)
+  await expect(use).toBeDisabled() // the column Note is still open
+  await meaning('Note', 'not needed')
+  await use.click()
+  await expect(page.getByRole('alert')).toContainText('What do these words mean?')
+  await page.getByLabel('“L” (side) means').selectOption('buy')
+  await page.getByLabel('“S” (side) means').selectOption('sell')
+  await use.click()
+  await expect(page.getByRole('alert')).toContainText('In which one does your log write its times?')
+  await page.getByLabel('If a time names no time zone').selectOption('UTC+01:00')
+  const mapping = await saved(page, 'Save the mapping for next time')
+  await use.click()
+  await expect(page.getByText('You named the columns of this file.')).toBeVisible()
+  const hash = await page.locator('code[title]').getAttribute('title')
+
+  // Changing it leads back to the same screen with the answers in it.
+  await page.getByRole('button', { name: 'Change that' }).click()
+  await expect(page.getByLabel('Meaning of Coin')).toHaveValue('instrument')
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByText('You named the columns of this file.')).toBeVisible()
+
+  await page.reload()
+  await open(page)
+  await choose(page, log('synthetic-another-name.csv'))
+  await page.getByLabel('Load a saved mapping').setInputFiles({ name: 'synthetic-mapping.json', mimeType: 'application/json', buffer: Buffer.from('[]') })
+  await expect(page.getByText('This is not a saved mapping.')).toBeVisible()
+  await page.getByLabel('Load a saved mapping').setInputFiles({ name: 'synthetic-mapping.json', mimeType: 'application/json', buffer: mapping })
+  await expect(page.locator('code[title]')).toHaveAttribute('title', hash!)
+})
+
+test('files are added to a saved result, and only what is new is listed', async ({ page }) => {
+  const venue = upload('synthetic-venue.csv', `${KRAKEN}\nT1,O1,SYNUSD,2026-01-05 09:00:00,buy,limit,1,1,0,1,0,,\nT2,O2,SYNUSD,2026-01-05 09:01:00,buy,limit,1,1,0,1,0,,\n`)
+  const log = (trade: string, minute: string) => upload(`synthetic-log-${trade}.csv`, `${OWN}\nfill,2026-01-05T09:${minute}:00Z,SYNUSD,buy,1,1,,${trade}\n`)
+  await open(page)
+  await choose(page, venue, log('T1', '00'))
+  await page.getByRole('button', { name: 'Yes, that is true' }).first().click()
+  await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(1)
+  const earlier = { name: 'synthetic-result.json', mimeType: 'application/json', buffer: await saved(page, 'Save full result as JSON') }
+  await page.reload()
+  await open(page)
+  await choose(page, earlier, log('T2', '01'))
+  await expect(page.getByRole('alert')).toContainText('Please choose these unchanged files again: synthetic-venue.csv')
+  await choose(page, log('T1', '00'), venue)
+  await expect(page.getByText(/^Added: synthetic-log-T2.csv\. 0 findings are new, 1 changed, 1 stayed the same\.$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(1) // the earlier statement still holds
+  await expect(page.locator('details')).toHaveCount(1)
+  await expect(page.locator('details')).toContainText('changed, was not covered')
+  await page.getByLabel('List only findings that are new or changed').uncheck()
+  await expect(page.locator('details')).toHaveCount(2)
+})

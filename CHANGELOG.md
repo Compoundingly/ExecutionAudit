@@ -1,0 +1,29 @@
+# Changelog
+
+Until version 1.0, a result can change between versions. A line that begins with **Result** says when this happens.
+
+## 0.1.0, not released yet
+Public previews since 2026-12-26: 0.1.0.dev4, dev5 and dev6.
+
+### Reads
+- Kraken trades export (CSV), Hyperliquid fills and order history (JSON), Backpack trades export (CSV), Backpack fills and order history (JSON)
+- own order log, in the documented form or with any columns after naming them once; the names can be saved and used again
+
+### Does
+- compares fills and orders by written rules, with five outcomes: match, conflict, missing, ambiguous, not covered
+- shows the original row, the file hash and the rule for every finding
+- calculates average prices, fees per currency, duplicates, fill rate, slippage and timing where the data allows it
+- saves a report (HTML) and a full result (JSON), with a hash that is the same for the same files, settings and version
+- continues an earlier result with more files and lists what is new or changed
+- works in the browser without sending records, on the command line, and through a [Python API](docs/PYTHON-API.md)
+
+### Changed since the first public preview
+- **Result:** a log with fewer decimals than the venue no longer gives a false conflict when several fills are added up
+- **Result:** fills that a venue's system order caused, such as a liquidation, are shown apart and stay out of fill rate, slippage and timing
+- **Result:** Backpack: a negative fee keeps its sign and is no longer called a rebate, because the venue does not document the sign
+- a file that the venue cut off is marked as incomplete and proves no absence
+- user, subaccount and client identifiers, and the name of such a file, reach no report, result or message
+- phone layout: readable tables and larger controls
+
+### Not tested
+- a real website export of Kraken or Backpack, and a real phone

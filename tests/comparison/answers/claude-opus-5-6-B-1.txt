@@ -1,0 +1,3 @@
+```json
+{"errors": [{"kind": "conflict", "file": "log.csv", "row": 13}, {"kind": "conflict", "file": "log.csv", "row": 57}, {"kind": "conflict", "file": "log.csv", "row": 71}, {"kind": "conflict", "file": "log.csv", "row": 75}, {"kind": "conflict", "file": "log.csv", "row": 83}, {"kind": "missing_in_log", "file": "exchange.csv", "row": 27}, {"kind": "missing_at_exchange", "file": "log.csv", "row": 48}], "bought": "109.374180513534054273433864", "sold": "131.575052370593331511745104", "fees": {"USDC": "120.456529", "SYN": "7.747234"}}
+```

@@ -35,6 +35,11 @@ RULES = {
     "D3": "Identical fills without a trade identifier may be duplicates. Nothing was removed.",
     "D4": "Rows are not in time order. The recorded times are used, not the row order.",
     "D5": "An event without an instrument whose identifier occurs in several instruments is not used.",
+    "D6": "The venue cut the file off. It proves no absence, whatever period it covers.",
+    "D7": "Fills without an order identifier are linked to no order.",
+    "D8": "The file does not state whether these fills come from a system order.",
+    "D9": "Fills from a system order of the venue are shown apart and stay out of fill rate, slippage and timing.",
+    "D10": "Fills without a trade identifier in a file that normally gives one.",
     "U1": "All compared quantities differ by the same factor, which suggests another unit.",
     "U2": "All compared times differ by the same offset, which suggests another time zone.",
 }
@@ -118,6 +123,24 @@ class Precision:
         )
 
 
+    def sums_agree(self, x, terms_x, y, terms_y):
+        """Equal, or equal within what rounding every number of the coarser file can add up to.
+
+        terms are (records, field): every number that went into the sum.
+        """
+        if x == y:
+            return True
+        sizes = [(max(self.decimals(r, field) for records, field in terms for r in records[:1]), sum(len(r) for r, _ in terms))
+                 for terms in (terms_x, terms_y) if any(r for r, _ in terms)]
+        if len(sizes) < 2 or sizes[0][0] == sizes[1][0]:
+            return False
+        places, count = min(sizes)
+        least = min(abs(x), abs(y))
+        if least == 0 or least.adjusted() + 1 + places < MIN_ROUNDED_DIGITS:
+            return False
+        return abs(EXACT.subtract(x, y)) < EXACT.multiply(count, EXACT.scaleb(1, -places))
+
+
 class Side:
     """All records of one role, without repeated copies, with the lookups the rules need."""
 
@@ -174,10 +197,38 @@ class Side:
         )
 
 
+class Orderless:
+    """Venue fills that name no order, by instrument, side and time. Work stays linear in crafted files."""
+
+    def __init__(self, fills, margin):
+        self.margin, self.ranges = margin, defaultdict(list)
+        self.fills = defaultdict(list)
+        for fill in sorted(fills, key=lambda f: (f.time, f.ref)):
+            self.fills[scope(fill), fill.side].append(fill)
+        self.times = {key: [f.time for f in found] for key, found in self.fills.items()}
+
+    def near(self, key, own):
+        times = self.times.get(key, ())
+        start = bisect_left(times, min(f.time for f in own) - self.margin)
+        end = bisect_right(times, max(f.time for f in own) + self.margin)
+        if start < end:
+            self.ranges[key].append((start, end))
+        return self.fills[key][start:min(end, start + MAX_COMPARED)] if start < end else [], end - start
+
+    def reached(self):
+        """Every fill that was a possible partner, each once."""
+        for key, ranges in self.ranges.items():
+            position = 0
+            for start, end in sorted(ranges):
+                yield from (f.ref for f in self.fills[key][max(start, position):end])
+                position = max(position, end)
+
+
 class Reconciliation:
     def __init__(self, sources, margin):
         self.margin = margin
-        self.findings, self.notes, self.not_compared = [], [], []
+        self.findings, self.not_compared = [], []
+        self.notes = [Note(rule, text, tuple((s.sha256, row) for row in rows)) for s in sources for rule, text, rows in s.notes]
         self.place_events(sources)
         self.own = Side([s for s in sources if s.role == OWN_LOG], self.notes)
         self.venue = Side([s for s in sources if s.role == VENUE_FILE], self.notes)
@@ -341,10 +392,13 @@ class Reconciliation:
     def compare_fills(self):
         claims, waiting, unsure = defaultdict(list), [], []
         self.unnamed_orders, self.unnamed_times = set(), defaultdict(list)
+        self.unnamed_loose = defaultdict(list)  # neither a trade nor an order identifier
         for fill in sorted(self.venue.fills, key=attrgetter("time")):
             if not fill.trade_id:
                 self.unnamed_orders.add((scope(fill), fill.order_id))
                 self.unnamed_times[scope(fill), fill.side].append(fill.time)
+                if not self.order_ids(fill):
+                    self.unnamed_loose[scope(fill), fill.side].append(fill.time)
         for own in self.own.fills:
             if not own.trade_id:
                 waiting.append(own)
@@ -392,18 +446,19 @@ class Reconciliation:
     def has_unnamed_partner(self, own):
         """Could this own fill be one that the venue lists without a trade identifier?"""
         ids = self.order_ids(own)
-        if len(ids) == 1:
-            return (scope(own), min(ids)) in self.unnamed_orders
-        times = self.unnamed_times.get((scope(own), own.side), ())
+        if len(ids) == 1 and (scope(own), min(ids)) in self.unnamed_orders:
+            return True
+        times = (self.unnamed_loose if len(ids) == 1 else self.unnamed_times).get((scope(own), own.side), ())
         return bisect_left(times, own.time - self.margin) < bisect_right(times, own.time + self.margin)
 
     def absent(self, fill, other, comparison, left):
         where = "venue file" if left else "own log"
         proven = other.proves("fill", fill, self.margin, fill.time)
+        system = f" The venue marks this fill as {fill.system_type}, a system order." if fill.system_type else ""
         self.add(
             MISSING if proven else NOT_COVERED, "F4", comparison, "fill", fill.trade_id or fill.order_id, fill.time,
-            f"The {where} covers this time but has no such fill." if proven
-            else f"The {where} does not prove that it is complete at this time.",
+            (f"The {where} covers this time but has no such fill." if proven
+             else f"The {where} does not prove that it is complete at this time.") + system,
             **{"left" if left else "right": (fill.ref,)},
         )
 
@@ -454,8 +509,17 @@ class Reconciliation:
                 groups[scope(own), min(ids)].append(own)
             else:
                 loose.append(own)
+        orderless = Orderless([f for f in self.venue.fills if f.ref not in used and not self.order_ids(f)], self.margin)
         for (where, order_id), own in groups.items():
             venue = [v for v in self.venue.by_order.get((where, order_id), ()) if v.ref not in used]
+            if orderless.fills and total(f.quantity for f in own) > total(v.quantity for v in venue):
+                near, count = orderless.near((where, own[0].side), own)
+                if count:
+                    options = venue[:MAX_COMPARED] + near
+                    unsure += [(f, options, "The venue's file gives no order for some fills at this time, so the partner of "
+                                "this fill is not certain.", len(venue) + count) for f in own]
+                    touched.update(v.ref for v in venue)
+                    continue
             if not venue:
                 for fill in own:
                     self.absent(fill, self.venue, INDEPENDENT, left=True)
@@ -465,6 +529,7 @@ class Reconciliation:
                 continue
             taken.update(v.ref for v in venue)
             self.compare_group(order_id, own, venue)
+        touched.update(orderless.reached())
         if loose:
             self.look_for_candidates(loose, used | taken, unsure, touched)
         return taken
@@ -473,7 +538,7 @@ class Reconciliation:
         a, b = total(f.quantity for f in own), total(f.quantity for f in venue)
         fields = []
         outcome, message = MATCH, ""
-        if a != b:
+        if not self.precision.sums_agree(a, [(own, "quantity")], b, [(venue, "quantity")]):
             fields.append(("quantity", show(a), show(b)))
             extra, other = (own, self.venue) if a > b else (venue, self.own)
             if all(other.proves("fill", f, self.margin, f.time) for f in extra):
@@ -484,9 +549,10 @@ class Reconciliation:
         else:
             x, y = notional(own), notional(venue)
             if x != y:
-                mean = [divide(v, a) for v in (x, y)]
+                mean = [divide(x, a), divide(y, b)]
                 places = max(self.precision.decimals(f, "price") for f in own)
-                if abs(mean[0] - mean[1]) >= EXACT.scaleb(1, -places) or mean[1].adjusted() + 1 + places < MIN_ROUNDED_DIGITS:
+                coarse = a == b and mean[1].adjusted() + 1 + places < MIN_ROUNDED_DIGITS
+                if abs(mean[0] - mean[1]) >= EXACT.scaleb(1, -places) or coarse:
                     fields.append(("average price", show(mean[0]), show(mean[1])))
             sides = {f.side for f in own}, {f.side for f in venue}
             if sides[0] != sides[1]:
@@ -622,24 +688,29 @@ class Reconciliation:
         if fills and sides != order.side:
             return CONFLICT, "Not all fills of this order are on its side.", (("side", order.side, sides),)
         filled = total(f.quantity for f in fills)
-        if order.quantity is not None and filled > order.quantity:
+        parts = [(fills, "quantity")]
+
+        def same(value, *names):
+            return self.precision.sums_agree(value, [([order], n) for n in names], filled, parts)
+
+        if order.quantity is not None and filled > order.quantity and not same(order.quantity, "quantity"):
             return CONFLICT, "The fills add up to more than the order's quantity.", (
                 ("quantity", show(order.quantity), show(filled)),)
         if order.status not in FINAL:
             return NOT_COVERED, "The order's final state is not known.", ()
         if order.executed is not None:
-            executed = order.executed
+            executed, names = order.executed, ["executed"]
         elif order.remaining is not None:
-            executed = EXACT.subtract(order.quantity, order.remaining)
+            executed, names = EXACT.subtract(order.quantity, order.remaining), ["quantity", *(["remaining"] if order.remaining else [])]
         elif order.status == REJECTED:
-            executed = ZERO
-        elif filled == order.quantity:
+            executed, names = ZERO, ["quantity"]
+        elif filled == order.quantity or order.quantity is not None and same(order.quantity, "quantity"):
             return MATCH, "", ()
         else:
             return NOT_COVERED, (
                 f"{show(filled)} of {show(order.quantity) or 'an unstated quantity'} has fills. The order does not say how much "
                 f"remained, and the state {order.source_status!r} does not prove a full execution."), ()
-        if executed == filled:
+        if same(executed, *names):
             return MATCH, "", ()
         fields = (("executed quantity", show(executed), show(filled)),)
         if executed < filled:

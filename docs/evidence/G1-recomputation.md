@@ -31,6 +31,7 @@ Writing the rules down, the comparison, and a note by the second program led to 
 | False "match" | A buy order whose fills are sells matched if the quantities added up. Now "conflict" |
 
 ## Not covered
+- Rules that changed on 2026-12-27: fills without a trade identifier, orders that state the executed quantity but no end time, and rounding in sums. Rules and 120 invented cases are ready (`tests/recompute/RULES-BACKPACK.md`), the independent run is still open.
 - What `RULES.md` leaves out: several accounts, events, several rows for one order, contradicting venue fills, rejected orders, one client identifier with several orders, unit and time zone hints, files that stop the import. Only the product's own tests cover these. A separate audit before publication found two errors there, both corrected: a complete log of one account was taken as proof for another, and an event of one instrument could change an order of another.
 - `RULES.md` was written by the author of the core. A wrong understanding of a venue would be in both programs.
 - Known and left as it is: two contradicting rows of an own log, of which only one names the order, are not recognized as contradicting.

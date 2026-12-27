@@ -3,7 +3,8 @@
 Contract, from the venue's API documentation, "Get fill history" and "Get order history":
 - side Bid buys and Ask sells; quantity is in the base asset
 - times are written without a zone and are UTC
-- a fill's fee is in feeSymbol; a negative fee is a rebate
+- a fill's fee is in feeSymbol. What a negative fee means is not documented for fills, so the sign is kept as it is
+- systemOrderType names the venue's own order that caused a fill, one of six; null means that there was none
 - tradeId can be null, and it was 0 for backstop liquidation fills before 2025-11-12: both mean no identifier
 - executedQuantity is the quantity that was filled. An order placed for an amount of the quote currency,
   or one that waits for a trigger, may state no quantity to compare with
@@ -25,6 +26,11 @@ CHECKED = "2026-12-26"
 DOCUMENTATION = "https://docs.backpack.exchange/"
 VENUE = "backpack"
 SIDES = {"Bid": BUY, "Ask": SELL}
+SYSTEM_TYPES = frozenset(
+    """CollateralConversion FutureExpiry LiquidatePositionOnAdl LiquidatePositionOnBook
+    LiquidatePositionOnBackstop OrderBookClosed""".split()
+)
+SYSTEM_TYPE = {None: None, **{name: name for name in SYSTEM_TYPES}}
 YES_NO = {True: True, False: False, None: None}
 STATUSES = {
     "New": OPEN, "PartiallyFilled": OPEN, "TriggerPending": OPEN, "Triggered": OPEN,
@@ -43,7 +49,7 @@ ORDER_KNOWN = ORDER_REQUIRED | frozenset(
 )
 
 
-def load_fills(data, sha256, account, header, rows, first_row, ignored):
+def load_fills(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), fills.NAME, VENUE_FILE, VENUE, header, rows, first_row)
     names = set().union(*map(dict.keys, rows))
     source.ignored = check_fields(names, FILL_REQUIRED, FILL_KNOWN, ignored)
@@ -51,7 +57,7 @@ def load_fills(data, sha256, account, header, rows, first_row, ignored):
         where = f"Record {row_number}"
         check_fields(set(row), FILL_REQUIRED, names, ignored)
         source.fills.append(Fill(
-            ref=(sha256, row_number), venue=VENUE, account=account,
+            ref=(sha256, row_number), venue=VENUE,
             instrument=text(row["symbol"], "symbol", where),
             side=one_of(row["side"], SIDES, "side", where),
             price=not_negative(number(row["price"], where), where),
@@ -62,11 +68,12 @@ def load_fills(data, sha256, account, header, rows, first_row, ignored):
             client_id=identifier(row.get("clientId"), "clientId", where),
             liquidity=one_of(row["isMaker"], {True: "maker", False: "taker"}, "liquidity", where),
             fees=((number(row["fee"], where), text(row["feeSymbol"], "feeSymbol", where), "trading"),),
+            system_type=one_of(row.get("systemOrderType"), SYSTEM_TYPE, "system order type", where),
         ))
     return source
 
 
-def load_orders(data, sha256, account, header, rows, first_row, ignored):
+def load_orders(data, sha256, header, rows, first_row, ignored):
     source = Source(sha256, len(data), orders.NAME, VENUE_FILE, VENUE, header, rows, first_row)
     names = set().union(*map(dict.keys, rows))
     source.ignored = check_fields(names, ORDER_REQUIRED, ORDER_KNOWN, ignored)
@@ -82,7 +89,7 @@ def load_orders(data, sha256, account, header, rows, first_row, ignored):
         if None not in (quantity, executed) and executed > quantity:
             raise ImportStopped("impossible_quantity", f"{where}: more was executed than the order's quantity.")
         source.orders.append(Order(
-            ref=(sha256, row_number), venue=VENUE, account=account,
+            ref=(sha256, row_number), venue=VENUE,
             instrument=text(row["symbol"], "symbol", where),
             side=one_of(row["side"], SIDES, "side", where),
             quantity=quantity, executed=executed,
@@ -94,6 +101,7 @@ def load_orders(data, sha256, account, header, rows, first_row, ignored):
             client_id=identifier(row.get("clientId"), "clientId", where),
             order_type=text(row["orderType"], "orderType", where),
             reduce_only=one_of(row.get("reduceOnly"), YES_NO, "reduceOnly", where),
+            system_type=one_of(row.get("systemOrderType"), SYSTEM_TYPE, "system order type", where),
         ))
     return source
 
@@ -121,11 +129,12 @@ def text(value, what, where):
     return present(value, what, where)
 
 
+IDENTIFIERS = {"orderId": "order", "id": "order", "relatedOrderId": "order", "clientId": "client", "strategyId": "client"}
 fills = SimpleNamespace(
-    NAME="backpack-fills-json", VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
+    NAME="backpack-fills-json", IDENTIFIERS=IDENTIFIERS, VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
     JSON=True, SIGNATURE=frozenset({"orderId", "symbol", "feeSymbol"}), load=load_fills,
 )
 orders = SimpleNamespace(
-    NAME="backpack-orders-json", VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
+    NAME="backpack-orders-json", IDENTIFIERS=IDENTIFIERS, VERSION=VERSION, CHECKED=CHECKED, DOCUMENTATION=DOCUMENTATION,
     JSON=True, SIGNATURE=frozenset({"id", "symbol", "createdAt", "orderType"}), load=load_orders,
 )

@@ -33,10 +33,10 @@ class Hostile(unittest.TestCase):
         head = GOOD.data.split(b"\n")[0]
         for data, code in (
             (b"", "empty_file"), (b" \n ", "empty_file"), (b"PK\x03\x04\xff\xfe", "not_text"), (b"a,b\0c\n1,2", "not_text"),
-            (head, "empty_file"), (head + b"\n1,2,3", "broken_row"), (head.replace(b",", b";") + b"\n1", "separator"),
+            (head, "empty_file"), (head + b"\n1,2,3", "broken_row"), (head.replace(b",", b";") + b"\n1", "mapping"),
             (head + b",fee\n" + b"1," * 13 + b"1", "repeated_column"), (GOOD.data + b'\n"open', "broken_csv"),
             (b"[", "broken_json"), (b"[NaN]", "broken_json"), (b"{}", "not_a_list"), (b"[1]", "not_a_list"), (b"[]", "empty_file"),
-            (b'[{"tid":1,"tid":2}]', "broken_json"), (b"[" + b"9" * 5000 + b"]", "broken_json"), (b"a,b\n1,2", "unknown_format"),
+            (b'[{"tid":1,"tid":2}]', "broken_json"), (b"[" + b"9" * 5000 + b"]", "broken_json"), (b"a,b\n1,2", "mapping"),
         ):
             with self.subTest(data[:30]):
                 self.stops(data, code)
@@ -176,9 +176,10 @@ class CommandLine(unittest.TestCase):
             venue, log, bad = (Path(folder, n) for n in ("venue.csv", "log.csv", "bad.csv"))
             venue.write_bytes(GOOD.data)
             log.write_bytes(own(dict(at="09:00:00", quantity=2, price=100, trade_id="T1")).data)
-            bad.write_bytes(b"a,b\n1,2")
             self.assertEqual(self.call(venue)[0], 0)
-            self.assertEqual(self.call(bad)[0], 2)
+            for text, code in ((b"", 2), (b"a,b\n1,2", 3)):  # stopped, and asked what the columns mean
+                bad.write_bytes(text)
+                self.assertEqual(self.call(bad)[0], code)
             self.assertEqual(self.call(Path(folder, "absent.csv"))[0], 2)
             for wrong in (b"[]", b'{"files":[]}', b'{"instruments":[]}', b"{", b"\xff"):
                 Path(folder, "settings.json").write_bytes(wrong)

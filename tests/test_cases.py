@@ -303,5 +303,39 @@ class FalseAlarms(unittest.TestCase):
         self.assertEqual(outcomes(analyze([fills, Input("synthetic-own-log.csv", log.encode())])), {("O3", "match"): 2})
 
 
+class RoundedSums(unittest.TestCase):
+    """A log with fewer decimals than the venue: sums differ by rounding, and that is no error."""
+
+    VENUE = kraken(("T1", "O1", "09:00:00", "buy", "100", "1.23456789", 0), ("T2", "O1", "09:00:01", "buy", "100", "2.34567891", 0))  # 3.5802468
+
+    def found(self, *rows):
+        mine = own(*rows)
+        return outcomes(analyze([self.VENUE, mine], complete(self.VENUE, mine)))
+
+    @covers("GA-1")
+    def test_fills_of_an_order(self):
+        # Rounded to 4 decimals: 1.2346 + 2.3457 = 3.5803. Two roundings allow less than 2 x 0.0001.
+        first = dict(at="09:00:00", quantity="1.2346", price=100, order_id="O1")
+        self.assertEqual(self.found(first, dict(at="09:00:01", quantity="2.3457", price=100, order_id="O1")), {("F2", "match"): 1})
+        # One row for both, 3.5802: one rounding allows less than 0.0001. 3.5801 is 0.0001468 away.
+        self.assertEqual(self.found({**first, "quantity": "3.5802"}), {("F2", "match"): 1})
+        self.assertEqual(self.found({**first, "quantity": "3.5801"}), {("F2", "conflict"): 1})
+        # Another price is still found, and so is a small difference if both write the same number of decimals.
+        self.assertEqual(self.found({**first, "quantity": "3.5802", "price": 101}), {("F2", "conflict"): 1})
+        self.assertEqual(self.found({**first, "quantity": "3.58024681"}), {("F2", "conflict"): 1})
+        # Too few digits to say that a number is only rounded.
+        self.assertEqual(self.found({**first, "quantity": "3.58"}), {("F2", "conflict"): 1})
+
+    @covers("GA-1")
+    def test_an_order_and_its_fills(self):
+        order = dict(record="order", at="09:00:00", order_id="O1", status="cancelled", ended="09:00:02", reduce_only="no")
+        # 5.0000 - 1.4198 = 3.5802: two roundings.
+        self.assertEqual(self.found({**order, "quantity": "5.0000", "remaining_quantity": "1.4198"}), {("O3", "match"): 1})
+        self.assertEqual(self.found({**order, "quantity": "5.0000", "remaining_quantity": "1.4195"}), {("O3", "conflict"): 1})
+        self.assertEqual(self.found({**order, "quantity": "3.5802", "status": "filled"}), {("O3", "match"): 1})
+        self.assertEqual(self.found({**order, "quantity": "3.5802", "status": "filled", "remaining_quantity": 0}), {("O3", "match"): 1})
+        self.assertEqual(self.found({**order, "quantity": "3.5801", "status": "filled", "remaining_quantity": 0}), {("O3", "conflict"): 1})
+
+
 if __name__ == "__main__":
     unittest.main()

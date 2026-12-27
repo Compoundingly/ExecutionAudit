@@ -27,8 +27,15 @@ fill,2026-01-05T09:00:01.250Z,XBTUSD,buy,2,50000,SYN-O1,bot-1,SYN-T1,,
 | `decision_price`, `decision_time`, `sent_time` | order | Needed for slippage and timing |
 | `fee`, `fee_currency` | fill | A rebate is negative |
 | `liquidity` | fill | `maker` or `taker` |
-| `venue`, `account` | all | Only needed when the log holds several. Venue names: `kraken`, `hyperliquid` |
+| `venue`, `account` | all | Only needed when the log holds several. Venue names: `kraken`, `hyperliquid`, `backpack` |
 
 The columns `record`, `time`, `instrument`, `side`, `quantity` and `price` must exist. An unknown column stops the import and asks before it is ignored.
 
 The tool cannot know whether your log is complete. Unless you state the period it covers, a record that is absent from it is reported as "not covered", never as "missing".
+
+## A log with other columns
+You do not have to rewrite your log. Load it in the browser app: if the columns are not the ones above, the app shows them with a few of their values and asks what each one means, which sign separates them, how times are written, in which time zone, and what words such as `L` or `done` mean. Every column needs an answer, "not needed" included. Nothing is filled in for you, and an answer that does not fit the file leads to a question.
+
+You can save the answers as a small file and load it the next time, or use it on the command line with `--mapping LOG MAPPING.json`. It holds the names of your columns and the words you explained, no record.
+
+Read this way: CSV in UTF-8, separated by comma, semicolon, tab or vertical bar; dates with a four-digit year in any of three orders, with date and time in one column or two; or seconds, milliseconds, microseconds or nanoseconds since 1970; decimal point or decimal comma. Not read: separators for thousands, times without minutes, negative quantities for sales, and one file whose local time changes between summer and winter.

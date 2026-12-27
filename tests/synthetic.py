@@ -75,6 +75,25 @@ def bp_order(order, second, quantity, executed, status, **more):
             "symbol": "SYN_USDC", "systemOrderType": None, "timeInForce": "GTC", "triggerPrice": None, "triggerQuantity": None, **more}
 
 
+EXPORT = "client_id,fee,is_bid,is_maker,order_id,price,quantity,subaccount_id,symbol,system_order_type,timestamp,trade_id,user_id,fee_asset"
+PRIVATE = {"user_id": "SYN-USER-83519", "subaccount_id": "SYN-SUB-40127", "client_id": "SYN-CLIENT-7{}", "order_id": "SYN-ORDER-9{}"}
+
+
+def bx_row(trade, order, second, quantity, price="10", side="buy", **more):
+    """One fill of Backpack's website export, as a dictionary. An order of None leaves both identifiers empty."""
+    ids = {k: "" if order is None else PRIVATE[k].format(order) for k in ("client_id", "order_id")}
+    return {**ids, "fee": "0.01", "is_bid": "true" if side == "buy" else "false", "is_maker": "false", "price": price,
+            "quantity": quantity, "subaccount_id": PRIVATE["subaccount_id"], "symbol": "SYN_USDC", "system_order_type": "",
+            "timestamp": bp_time(second), "trade_id": trade, "user_id": PRIVATE["user_id"], "fee_asset": "USDC", **more}
+
+
+def bx(*rows, end="", name="synthetic_SYNSUBNAME_trades.csv"):
+    """The export itself; end is a text after the last fill."""
+    names = EXPORT.split(",")
+    lines = [EXPORT, *(",".join(str(row[n]) for n in names) for row in rows)]
+    return Input(name, ("\n".join(lines) + "\n" + end).encode())
+
+
 def bp_time(second):
     return f"2026-01-05T{9 + second // 3600:02d}:{second // 60 % 60:02d}:{second % 60:02d}.250"
 
@@ -97,5 +116,5 @@ def notes(result):
     return sorted(n["rule"] for n in result.content["notes"])
 
 
-__all__ = ["BASE", "DAY", "Input", "analyze", "as_file", "bp_fill", "bp_order", "complete", "covers", "hl_fill", "hl_order", "kraken",
+__all__ = ["BASE", "DAY", "EXPORT", "PRIVATE", "Input", "analyze", "as_file", "bp_fill", "bp_order", "bx", "bx_row", "complete", "covers", "hl_fill", "hl_order", "kraken",
            "notes", "outcomes", "own"]
