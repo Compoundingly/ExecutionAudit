@@ -124,25 +124,25 @@ class Export(unittest.TestCase):
         # The empty identifier alone makes no system order.
         self.assertEqual(analyze([bx(bx_row("1", None, 0, "3"))]).content["metrics"]["system_fills"], [])
 
-    def test_the_words_of_a_real_file(self):
-        # 3 and 4 by the user, 5 by a liquidation. An empty field stays unknown and is counted, USER is not.
+    def test_the_words_of_the_export(self):
+        # 3 and 4 by the user, 5 by a system order. An empty field stays unknown and is counted, USER is not.
         file = bx(bx_row("1", 1, 0, "3", system_order_type="USER"), bx_row("2", 2, 1, "4", system_order_type="USER"),
-                  bx_row("3", None, 2, "5", system_order_type="LIQUIDATE_POSITION_ON_BOOK"))
+                  bx_row("3", None, 2, "5", system_order_type="FUTURE_EXPIRY"))
         result = analyze([file])
         metric = result.content["metrics"]
         self.assertEqual([m["buy"]["quantity"] for m in metric["venue_fills"]], ["7"])
-        self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [("LiquidatePositionOnBook", "5")])
+        self.assertEqual([(m["system_order_type"], m["buy"]["quantity"]) for m in metric["system_fills"]], [("FutureExpiry", "5")])
         self.assertEqual(notes(result), ["D7", "D9"])
         report = render(result).decode()
         for basis in ("The column system_order_type holds USER. The venue explains this word for the order updates",
-                      "The column system_order_type holds LIQUIDATE_POSITION_ON_BOOK, read as LiquidatePositionOnBook. The venue documents"):
+                      "The column system_order_type holds FUTURE_EXPIRY, read as FutureExpiry. The venue documents"):
             self.assertEqual(sum(line.startswith(basis) for line in result.content["about"]), 1)
             self.assertIn(basis, report)
         # The report says nothing about words that the file does not hold.
         plain = analyze([bx(bx_row("1", 1, 0, "3"))])
         self.assertFalse(any("holds" in line for line in plain.content["about"]))
         # Only the exact words count. Everything else is still a question, words of the order stream included.
-        for other in ("user", "User", "USER ", "LIQUIDATE", "Liquidate_Position_On_Book", "LIQUIDATION_AUTOCLOSE"):
+        for other in ("user", "User", "USER ", "FUTURE", "Future_Expiry", "LIQUIDATION_AUTOCLOSE"):
             self.stops(bx(bx_row("1", 1, 0, "3", system_order_type=other)), "system_order_type", Question)
         # What the user stated in an earlier result stays the basis that is shown. It never turns a system order into an ordinary fill.
         file = bx(bx_row("1", 1, 0, "3", system_order_type="USER"), bx_row("2", 2, 1, "4", system_order_type="FUTURE_EXPIRY"))
