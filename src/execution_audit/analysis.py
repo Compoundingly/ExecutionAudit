@@ -8,16 +8,17 @@ from . import __version__, adapters, mapping, metrics
 from .earlier import FORMAT
 from .errors import ImportStopped, Question
 from .model import OWN_LOG, VENUE_FILE, Coverage
-from .protect import name_the_accounts, name_the_orders
-from .reconcile import OUTCOMES, RULES, Reconciliation
+from .protect import is_private, name_the_accounts, name_the_orders, records
+from .reconcile import DIFFERENT, EQUAL, MATCH, OUTCOMES, RULES, UNCHECKED, Reconciliation
 from .values import show_time, utc_text
 
 DEFAULTS = {"account": "main", "time_tolerance_ms": 5000, "instruments": {}, "files": {}, "accounts": {}}
-FILE_SETTINGS = {"ignore_fields", "complete_from", "complete_to", "ordinary_types", "mapping"}
+FILE_SETTINGS = {"ignore_fields", "complete_from", "complete_to", "complete_scope", "ordinary_types", "mapping"}
+SCOPE = {"records", "accounts", "instruments"}
 
 
 class Input:
-    """One file. The name is only a label and never part of the hashed result."""
+    """One file. The name is for the caller only: it reaches no result, report or message."""
 
     def __init__(self, name, data):
         self.name, self.data = name, bytes(data)
@@ -25,10 +26,11 @@ class Input:
 
 
 class Analysis:
-    def __init__(self, sources, settings, work, names):
-        self.sources, self.settings, self.work, self.names = sources, settings, work, names
+    def __init__(self, sources, settings, work):
+        self.sources, self.settings, self.work = sources, settings, work
         self.by_hash = {s.sha256: s for s in sources}
         self.number = {s.sha256: n for n, s in enumerate(sources, 1)}
+        self.names = {sha256: f"File {n}" for sha256, n in self.number.items()}  # never the names on the disk
         rank = {outcome: n for n, outcome in enumerate(OUTCOMES)}
         work.findings.sort(key=lambda f: (rank[f.outcome], f.time, f.rule, f.comparison, self.refs(f.left), self.refs(f.right)))
         work.notes.sort(key=lambda n: (n.rule, self.refs(n.refs), n.message))
@@ -45,6 +47,7 @@ class Analysis:
         counts = defaultdict(Counter)
         for finding in self.work.findings:
             counts[finding.comparison, finding.kind][finding.outcome] += 1
+        matches = [f for f in self.work.findings if f.outcome == MATCH]
         return {
             "format": FORMAT,
             "software": __version__,
@@ -59,15 +62,29 @@ class Analysis:
             "not_compared": self.work.not_compared,
             "findings": [self.describe_finding(f) for f in self.work.findings if f.outcome != "match"],
             "matches": [[f.rule, f.comparison, self.refs(f.left), self.refs(f.right)]
-                        for f in self.work.findings if f.outcome == "match"],
+                        for f in matches],
+            "fee_check": self.fee_check(matches),
             "notes": [{"rule": n.rule, "message": n.message, "records": self.refs(n.refs)} for n in self.work.notes],
             "metrics": {
                 "venue_fills": metrics.fill_metrics(self.work.venue),
                 "system_fills": metrics.system_fill_metrics(self.work.venue),
                 "own_fills": metrics.fill_metrics(self.work.own),
-                "orders": metrics.order_metrics(self.work),
+                "orders": metrics.order_metrics(self.work, self.refs),
             },
             "rules": RULES,
+        }
+
+    def fee_check(self, matches):
+        """How many linked fills had their fee compared. Unchecked ones by reason, with their places in "matches"."""
+        verdicts = Counter(f.fee for f in self.work.findings if f.fee)
+        places = defaultdict(list)
+        for n, f in enumerate(matches):
+            if f.fee and f.fee[0] == UNCHECKED:
+                places[f.fee[1]].append(n)
+        return {
+            "equal": verdicts[EQUAL, None], "different": verdicts[DIFFERENT, None],
+            "unchecked": [{"reason": reason, "findings": count, "matches": places[reason]}
+                          for (state, reason), count in sorted(verdicts.items(), key=str) if state == UNCHECKED],
         }
 
     def describe(self, source):
@@ -77,10 +94,13 @@ class Analysis:
             "number": self.number[source.sha256], "sha256": source.sha256, "bytes": source.size,
             "role": source.role, "venue": source.venue, "adapter": source.adapter, "adapter_version": adapter.VERSION,
             "accounts": sorted({r.account for r in (*source.fills, *source.orders, *source.events)}),
+            "instruments": sorted({r.instrument for r in (*source.fills, *source.orders)}),
             "cut_off_at_row": source.cut_off, "contract_checked": adapter.CHECKED, "ignored_fields": source.ignored,
             "records": {"fills": len(source.fills), "orders": len(source.orders), "events": len(source.events)},
             "first_record": show_time(min(times)), "last_record": show_time(max(times)),
-            "coverage": {k: {"from": show_time(c.start), "to": show_time(c.end), "basis": c.basis}
+            "coverage": {k: {"from": show_time(c.start), "to": show_time(c.end), "basis": c.basis,
+                             "accounts": sorted(account for _, account in c.accounts),
+                             "instruments": "all" if c.instruments is None else sorted(c.instruments)}
                          for k, c in sorted(source.coverage.items())},
         }
 
@@ -91,22 +111,16 @@ class Analysis:
             "differences": [{"field": n, "left": a, "right": b} for n, a, b in f.fields],
             "left": self.evidence(f.left), "right": self.evidence(f.right),
             "candidates": self.evidence(f.candidates), "candidate_count": f.candidate_count,
+            "fee": f.fee and {"state": f.fee[0], "reason": f.fee[1]},
         }
 
     def evidence(self, refs):
         return [{"file": sha, "row": row, "original": self.raw(sha, row)} for sha, row in refs]
 
     def as_json(self):
-        """The saved result. Everything under "content" is hashed; file names are labels outside it."""
+        """The saved result. Everything under "content" is hashed; the labels of the files are outside it."""
         return (b'{"content":' + canonical(self.content) + b',"content_sha256":"' + self.sha256.encode()
                 + b'","file_names":' + canonical(self.names) + b"}\n")
-
-
-def shown_names(inputs):
-    """File names as labels. The name of a file with private columns can hold the name of an account."""
-    private = sorted(i.sha256 for i in inputs if adapters.has_private_columns(i.data))
-    return {i.sha256: f"export {private.index(i.sha256) + 1}, file name left out" if i.sha256 in private else i.name
-            for i in inputs}
 
 
 def canonical(value):
@@ -147,7 +161,6 @@ def _analyze(inputs, settings):
         own = settings["files"].get(sha256, {})
         try:
             source = adapters.read(item.data, sha256, own.get("ignore_fields", ()), own.get("ordinary_types", ()), own.get("mapping"))
-            state_period(source, own)
         except ImportStopped as problem:
             problem.details = {**problem.details, "file": sha256}
             raise
@@ -157,9 +170,15 @@ def _analyze(inputs, settings):
     name_the_accounts(sources, settings)
     name_the_orders(sources)
     name_the_instruments(sources, settings["instruments"])
+    for source in sources:  # only now, because a scope names accounts and instruments as the result does
+        try:
+            state_period(source, settings["files"].get(source.sha256, {}), sources)
+        except ImportStopped as problem:
+            problem.details = {**problem.details, "file": source.sha256}
+            raise
     work = Reconciliation(sources, settings["time_tolerance_ms"] * 1_000_000).run()
     check_nothing_was_lost(work)
-    return Analysis(sources, settings, work, shown_names(unique.values()))
+    return Analysis(sources, settings, work)
 
 
 def read_settings(given):
@@ -192,6 +211,9 @@ def read_settings(given):
                 raise ImportStopped("settings", f"{name} must be a list of texts.")
         if not all(isinstance(own.get(k, ""), str) for k in ("complete_from", "complete_to")):
             raise ImportStopped("settings", "A complete period must be written as text.")
+        if "complete_scope" in own and not is_scope(own["complete_scope"]):
+            raise ImportStopped("settings", "complete_scope needs records (a list of fill and order), accounts (in_file or a list of "
+                                "names) and instruments (all or a list of names).")
         if "mapping" in own and (problem := mapping.check(own["mapping"])):
             raise ImportStopped("settings", problem)
         files[sha256] = {**{k: v for k, v in own.items() if k not in lists}, **{k: sorted(set(v)) for k, v in lists.items() if v}}
@@ -199,10 +221,25 @@ def read_settings(given):
     return {**settings, "instruments": dict(settings["instruments"]), "files": files}
 
 
-def state_period(source, own):
-    """Only the user knows which period an export or a log covers completely."""
-    start, end = own.get("complete_from"), own.get("complete_to")
-    if start is None and end is None:
+def is_scope(value):
+    def names(entry):
+        return isinstance(entry, (list, tuple)) and all(isinstance(n, str) for n in entry)
+
+    return (
+        isinstance(value, dict) and SCOPE <= value.keys() <= SCOPE | {"files"}
+        and names(value["records"]) and set(value["records"]) <= {"fill", "order"} and names(value.get("files", []))
+        and (value["accounts"] == "in_file" or names(value["accounts"]))
+        and (value["instruments"] == "all" or names(value["instruments"]))
+    )
+
+
+def state_period(source, own, sources):
+    """Only the user knows for which period, records, accounts and instruments a file is complete.
+
+    What is not stated stays unknown and proves nothing: a date alone does not say whether a file was filtered.
+    """
+    start, end, scope = own.get("complete_from"), own.get("complete_to"), own.get("complete_scope")
+    if start is None and end is None and scope is None:
         return
     if start is None or end is None:
         raise ImportStopped("settings", "A complete period needs a start and an end.")
@@ -211,16 +248,30 @@ def state_period(source, own):
     start, end = (utc_text(t, "Complete period", zone_required=True) for t in (start, end))
     if start >= end:
         raise ImportStopped("settings", "The complete period ends before it starts.")
-    basis = "Stated by the user."
-    for kind, records in (("fill", source.fills), ("order", source.orders)):
-        if not records:
+    if scope is None:
+        source.notes.append(("D11", "A complete period was stated without saying for which records, accounts and instruments. It proves "
+                             "no absence until that is stated too.", (source.first_row,)))
+        return
+    # Neutral names of accounts are given anew when the files change, so a list of them holds for these files only.
+    if scope["accounts"] != "in_file" and any(map(is_private, sources)) and sorted(scope.get("files", ())) != sorted(s.sha256 for s in sources):
+        source.notes.append(("D11", "The stated complete period names accounts, and the files have changed since. The same neutral name can "
+                             "now mean another account, so it proves no absence until it is stated again.", (source.first_row,)))
+        return
+    accounts = {(r.venue, r.account) for r in records(source)}
+    if scope["accounts"] != "in_file":
+        accounts = {(venue, name) for venue, name in accounts if name in scope["accounts"]}
+    instruments = None if scope["instruments"] == "all" else frozenset(scope["instruments"])
+    for kind, found in (("fill", source.fills), ("order", source.orders)):
+        if kind not in scope["records"]:
             continue
-        begin = start
-        if source.row_limit and len(records) >= source.row_limit:
-            begin = max(start, min(r.time for r in records))
+        if not found:
+            raise ImportStopped("settings", f"The file is stated to be complete for {kind}s, but it holds none.")
+        begin, basis = start, "Stated by the user."
+        if source.row_limit and len(found) >= source.row_limit:
+            begin = max(start, min(r.time for r in found))
             basis = "Stated by the user, shortened to the oldest row because the list reached the venue's row limit."
         if begin < end:
-            source.coverage[kind] = Coverage(begin, end, basis)
+            source.coverage[kind] = Coverage(begin, end, basis, accounts, instruments)
 
 
 def name_the_venue(sources):

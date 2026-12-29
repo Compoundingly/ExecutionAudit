@@ -2,15 +2,38 @@
 
 No dates are promised. What works today is in the [readme](../README.md).
 
-## Around release 0.1
-Open points and their state: [what version 0.1 does not prove](evidence/NOT-VERIFIED.md).
-- a comparison of Backpack's website export with an own log, both real
-- no new functions: in a [comparison with a general language model](evidence/G3-language-model.md) on invented files, this tool was not clearly better at finding errors. The test with users has to show whether the same answer every time, and files that stay on the device, are enough
-- a test with real users, and with a current real Kraken export
+An independent product review of 0.1.0rc2 set this order. The numbers are criteria for a decision, not deadlines. Open points and their state: [what version 0.1 does not prove](evidence/NOT-VERIFIED.md).
 
-## After that
-- the next sources, in the order of [this list](evidence/NEXT-INTEGRATIONS.md), larger files, market benchmark for execution cost
-- a thin MCP server, so that an agent can read verified findings and their evidence
+## 1. Correct first: no false accusation, no known disclosure
+Done in 0.1.0rc3, except the last line.
+- a file proves absence only for a period and a scope that the user states
+- no slippage for an order whose side is disputed
+- a fee that could not be compared is shown as not checked
+- the usual definition of the median
+- no file names on the page or in saved files, and a notice before saving
+- open: a new independent program for the changed rules, see [G1](evidence/G1-recomputation.md)
+
+Real files are for people to try only after this step.
+
+## 2. Try it with real records and real people
+Everyone keeps their files on their own device. A defect is reported with invented rows that show the same thing.
+- a real Backpack export against an own log that was recorded independently, and a current real Kraken export
+- five people who trade: at least four finish the first check without help and can say why "not covered" is not "missing"
+- the whole workflow with a keyboard and with a screen reader
+- the time it takes, compared with a spreadsheet. Proposed line: the median person saves 30 percent. The [comparison with a language model](evidence/G3-language-model.md) is recorded whatever it shows
+- at least three of five people who have a new export come back and use it again
+
+If a line is missed, the cause is corrected or the scope is reconsidered. No function is added to make up for it.
+
+## 3. Make it easy to reach
+- a page that shows an example with invented records, how to prepare an own log, and the limits before a result from one file only
+- the published copy is compared with the tested build, records leave no trace on it, and it works offline once loaded
+- the final name, and the release itself, are decisions of the project's owner
+
+## 4. Grow only with repeat use
+More venues, records from a blockchain, market benchmark, conversion of fees, much larger files and an MCP server wait until people come back to use what exists. The next sources would follow [this list](evidence/NEXT-INTEGRATIONS.md).
+
+Not planned: trading, access to accounts or keys, custody, uploading of private records, usage statistics.
 
 ## Known risks
 | Risk | Response |

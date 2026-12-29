@@ -10,7 +10,9 @@ export type Mapping = {
   time_zone?: string
   decimal?: string
 }
-export type FileSettings = { ignore_fields?: string[]; complete_from?: string; complete_to?: string; ordinary_types?: string[]; mapping?: Mapping }
+/** What a stated period holds for. Without it the period proves nothing. */
+export type Scope = { records: string[]; accounts: 'in_file' | string[]; instruments: 'all' | string[]; files?: string[] }
+export type FileSettings = { ignore_fields?: string[]; complete_from?: string; complete_to?: string; complete_scope?: Scope; ordinary_types?: string[]; mapping?: Mapping }
 export type Settings = {
   instruments: Record<string, string>
   files: Record<string, FileSettings>
@@ -42,8 +44,9 @@ export type SourceFile = {
   last_record: string
   ignored_fields: string[]
   accounts: string[]
+  instruments: string[]
   cut_off_at_row: number | null
-  coverage: Record<string, { from: string; to: string; basis: string }>
+  coverage: Record<string, { from: string; to: string; basis: string; accounts: string[]; instruments: 'all' | string[] }>
 }
 export type Line = { comparison: string; records: string } & Record<Outcome, number>
 export type NotAvailable = { available: false; needs: string }
@@ -60,6 +63,7 @@ export type FillMetric = {
 type Rate = { instrument: string; account: string; orders: number; ordered: string; executed: string; rate: string | null }
 type Slip = { instrument: string; account: string; orders: number; basis_points: string; cost_in_quote_currency: string }
 type Timing = NotAvailable | { available: true; orders: number; milliseconds: { smallest: string; median: string; largest: string } }
+export type LeftOut = { instrument: string; account: string; reason: string; orders: number; records: [number, number][] }
 export type Content = {
   software: string
   files: SourceFile[]
@@ -67,6 +71,7 @@ export type Content = {
   independent: boolean
   summary: Line[]
   not_compared: string[]
+  fee_check: { equal: number; different: number; unchecked: { reason: string; findings: number; matches: number }[] }
   notes: { rule: string; message: string; records: [number, number][] }[]
   metrics: {
     venue_fills: FillMetric[]
@@ -75,6 +80,7 @@ export type Content = {
     orders: {
       fill_rate: NotAvailable | Record<string, Rate[]>
       slippage: NotAvailable | Slip[]
+      slippage_left_out: LeftOut[]
       timing: { sent_time_to_first_fill: Timing; decision_time_to_first_fill: Timing }
       market_benchmark: NotAvailable
     }
@@ -83,12 +89,13 @@ export type Content = {
 export type Since = {
   sha256: string
   software: string
+  explanation: string | null
   added: string[]
   gone: number
   lines: { comparison: string; records: string; outcome: Outcome; new: number; changed: number; same: number }[]
 }
-export type Overview = { content: Content; sha256: string; file_names: Record<string, string>; settings: Settings; earlier: Since | null }
-export type Answer = Overview | { problem: Problem; file_names: Record<string, string>; settings: Settings }
+export type Overview = { content: Content; sha256: string; chosen: string[]; file_names: Record<string, string>; settings: Settings; earlier: Since | null }
+export type Answer = Overview | { problem: Problem; chosen: string[]; settings: Settings }
 
 export type Evidence = { file: string; row: number; original: Record<string, string> }
 export type Finding = {
@@ -105,6 +112,7 @@ export type Finding = {
   right: Evidence[]
   candidates: Evidence[]
   candidate_count: number
+  fee: { state: 'equal' | 'different' | 'unchecked'; reason: string | null } | null
 }
 
 export const LABEL: Record<Outcome, string> = {

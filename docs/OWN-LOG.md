@@ -25,13 +25,13 @@ fill,2026-01-05T09:00:01.250Z,XBTUSD,buy,2,50000,SYN-O1,bot-1,SYN-T1,,
 | `reduce_only` | order | `yes` or `no` |
 | `order_type` | order | Free text |
 | `decision_price`, `decision_time`, `sent_time` | order | Needed for slippage and timing |
-| `fee`, `fee_currency` | fill | A rebate is negative |
+| `fee`, `fee_currency` | fill | The amount that was charged, in the currency it was charged in. A rebate is negative. If your log only has a converted value, leave both empty. A fee without a currency is not compared |
 | `liquidity` | fill | `maker` or `taker` |
 | `venue`, `account` | all | Only needed when the log holds several. Venue names: `kraken`, `hyperliquid`, `backpack` |
 
 The columns `record`, `time`, `instrument`, `side`, `quantity` and `price` must exist. An unknown column stops the import and asks before it is ignored.
 
-The tool cannot know whether your log is complete. Unless you state the period it covers, a record that is absent from it is reported as "not covered", never as "missing".
+The tool cannot know whether your log is complete. Unless you state for which period, kinds of record, accounts and instruments it is complete, a record that is absent from it is reported as "not covered", never as "missing".
 
 ## A log with other columns
 You do not have to rewrite your log. Load it in the browser app: if the columns are not the ones above, the app shows them with a few of their values and asks what each one means, which sign separates them, how times are written, in which time zone, and what words such as `L` or `done` mean. Every column needs an answer, "not needed" included. Nothing is filled in for you, and an answer that does not fit the file leads to a question.

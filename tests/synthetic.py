@@ -98,9 +98,18 @@ def bp_time(second):
     return f"2026-01-05T{9 + second // 3600:02d}:{second // 60 % 60:02d}:{second % 60:02d}.250"
 
 
-def complete(*inputs, period=DAY):
-    """Settings in which the user states that these files are complete for the synthetic day."""
-    return {"files": {i.sha256: {"complete_from": period[0], "complete_to": period[1]} for i in inputs}}
+def complete(*inputs, period=DAY, **scope):
+    """Settings in which the user states that these files are complete for the synthetic day.
+
+    Unless a test says otherwise, for every kind of record in the file, every account in it, and unfiltered.
+    """
+    files = {}
+    for i in inputs:
+        about = analyze([i]).content["files"][0]["records"] if "records" not in scope else {}
+        kinds = [kind for kind in ("fill", "order") if about.get(f"{kind}s")]
+        files[i.sha256] = {"complete_from": period[0], "complete_to": period[1],
+                           "complete_scope": {"records": kinds, "accounts": "in_file", "instruments": "all", **scope}}
+    return {"files": files}
 
 
 def outcomes(result, comparison="own_log_against_venue"):

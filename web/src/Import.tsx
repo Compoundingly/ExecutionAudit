@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import type { Overview } from './types'
+
+/** A file the user chose, with the neutral label the page shows instead of its name. */
+export type Chosen = { file: File; label: string }
 
 export function Import(props: { disabled: boolean; onFiles: (files: File[]) => void; onExample: () => void }) {
   const [over, setOver] = useState(false)
@@ -30,16 +34,26 @@ export function Import(props: { disabled: boolean; onFiles: (files: File[]) => v
   )
 }
 
-export function Files({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
+export function Files({ files, overview, onRemove }: { files: Chosen[]; overview: Overview | null; onRemove: (index: number) => void }) {
   if (!files.length) return null
   return (
-    <ul className="files">
-      {files.map((file, index) => (
-        <li key={index}>
-          <span>{file.name}</span>
-          <button className="link" onClick={() => onRemove(index)} aria-label={`Remove ${file.name}`}>Remove</button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="files">
+        {files.map(({ label }, index) => (
+          <li key={label}>
+            <span>{label}{overview && `: ${about(overview, index)}`}</span>
+            <button className="link" onClick={() => onRemove(index)} aria-label={`Remove ${label}`}>Remove</button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">Numbered in the order you chose them. File names are not shown or saved, because they can hold an account or a name.</p>
+    </>
   )
+}
+
+function about({ content, chosen }: Overview, index: number) {
+  const file = content.files.find(({ sha256 }) => sha256 === chosen[index])
+  if (!file) return 'the earlier result'
+  const { fills, orders, events } = file.records
+  return `${file.role === 'own' ? 'own log' : 'venue file'} with ${fills + orders + events} records, ${file.first_record.slice(0, 10)} to ${file.last_record.slice(0, 10)}. File ${file.number} in the result`
 }

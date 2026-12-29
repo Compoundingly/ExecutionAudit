@@ -26,6 +26,9 @@ export function Metrics({ metrics }: { metrics: Content['metrics'] }) {
           {'needs' in slippage ? <tr><td>Slippage</td><Missing needs={slippage.needs} /></tr>
             : slippage.map((r) => <tr key={named(r)}><td>Slippage, {named(r)}</td><td data-label="Value">{r.basis_points} basis points</td>
               <td data-label="Basis">{r.orders} orders, cost {r.cost_in_quote_currency} in the quote currency. Positive is worse than the decision price.</td></tr>)}
+          {metrics.orders.slippage_left_out.map((r) => (
+            <tr key={named(r) + r.reason}><td>Slippage, left out, {named(r)}</td><td data-label="Value">{r.orders} {r.orders === 1 ? 'order' : 'orders'}</td>
+              <td data-label="Basis">{r.reason} {r.records.slice(0, 10).map(([file, row]) => `File ${file}, row ${row}`).join('; ')}{r.records.length > 10 && ` and ${r.records.length - 10} more`}.</td></tr>))}
           {waits.map(([label, wait]) => (
             <tr key={label}><td>{label}</td>
               {wait.available ? <><td data-label="Value">{wait.milliseconds.median} ms median</td><td data-label="Basis">{wait.orders} orders, {wait.milliseconds.smallest} to {wait.milliseconds.largest} ms, between two clocks</td></>
@@ -33,6 +36,7 @@ export function Metrics({ metrics }: { metrics: Content['metrics'] }) {
           <tr><td>Cost against a market benchmark</td><Missing needs={market_benchmark.needs} /></tr>
         </tbody>
       </table>
+      <p className="hint">With an even number of orders, the median is the point halfway between the two middle times.</p>
     </section>
   )
 }

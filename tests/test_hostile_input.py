@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 from unittest import mock
 
-from synthetic import Input, analyze, as_file, covers, hl_fill, hl_order, kraken, own
+from synthetic import Input, analyze, as_file, complete, covers, hl_fill, hl_order, kraken, own
 from execution_audit import ImportStopped, Question, reading
 from execution_audit.__main__ import main
 from execution_audit.report import render
@@ -140,7 +140,14 @@ class Hostile(unittest.TestCase):
     def test_settings_are_checked(self):
         for bad in ({"x": 1}, {"time_tolerance_ms": 0.5}, {"time_tolerance_ms": -1}, {"account": ""}, {"instruments": []},
                     {"files": {"0": {"ignore_fields": ["x"]}}}, {"files": {GOOD.sha256: {"x": 1}}}, {"files": {GOOD.sha256: {"complete_from": "2026-01-05T00:00:00Z"}}},
-                    {"files": {GOOD.sha256: {"complete_from": 5, "complete_to": 6}}}, {"files": {GOOD.sha256: {"ignore_fields": "x"}}}):
+                    {"files": {GOOD.sha256: {"complete_from": 5, "complete_to": 6}}},
+                    *({"files": {GOOD.sha256: {**complete(GOOD)["files"][GOOD.sha256], "complete_scope": scope}}} for scope in (
+                        "all", [], {}, {"records": ["fill"]}, {"records": ["fill"], "accounts": "all", "instruments": "all"},
+                        {"records": ["event"], "accounts": "in_file", "instruments": "all"}, {"records": ["order"], "accounts": "in_file", "instruments": "all"},
+                        {"records": "fill", "accounts": "in_file", "instruments": "all"}, {"records": ["fill"], "accounts": "in_file", "instruments": "SYNUSD"},
+                        {"records": ["fill"], "accounts": [1], "instruments": "all"}, {"records": ["fill"], "accounts": "in_file", "instruments": "all", "x": 1})),
+                    {"files": {GOOD.sha256: {"complete_scope": {"records": ["fill"], "accounts": "in_file", "instruments": "all"}}}},
+                    {"files": {GOOD.sha256: {"ignore_fields": "x"}}}):
             with self.subTest(bad), self.assertRaises(ImportStopped):
                 analyze([GOOD], bad)
 
@@ -148,9 +155,9 @@ class Hostile(unittest.TestCase):
 class BrowserSession(unittest.TestCase):
     def test_only_the_shown_result_is_given(self):
         session = Session()
-        first = json.loads(session.analyze(["a"], [GOOD.data], "{}"))["sha256"]
+        first = json.loads(session.analyze([GOOD.data], "{}"))["sha256"]
         self.assertEqual(json.loads(session.save(first, "json"))["content_sha256"], first)
-        session.analyze(["b"], [own(dict(at="09:00:00", quantity=1, price=1)).data], "{}")
+        session.analyze([own(dict(at="09:00:00", quantity=1, price=1)).data], "{}")
         for call in (lambda: session.save(first, "json"), lambda: session.page(first, "", "", "", 0, 1)):
             self.assertRaises(RuntimeError, call)
 
@@ -158,7 +165,7 @@ class BrowserSession(unittest.TestCase):
     def test_long_numbers_reach_the_page_exactly(self):
         fill = {**hl_fill(9007199254740993, 1, 0, "1"), "side": "A"}
         session = Session()
-        shown = json.loads(session.analyze(["a", "b"], [as_file([fill]).data, as_file([hl_order(1, 0, "1", "0", "filled", 1)]).data], "{}"))
+        shown = json.loads(session.analyze([as_file([fill]).data, as_file([hl_order(1, 0, "1", "0", "filled", 1)]).data], "{}"))
         page = json.loads(session.page(shown["sha256"], "venue_against_itself", "order", "conflict", 0, 1))
         self.assertEqual(page["findings"][0]["right"][0]["original"]["tid"], "9007199254740993")
 
@@ -199,7 +206,34 @@ class CommandLine(unittest.TestCase):
             log.write_bytes(log.read_bytes().replace(b"SYNUSD", b"OTHER"))
             code, text = self.call(venue, log)
             self.assertEqual((code, "suggestion 'SYNUSD'" in text), (3, True))
-            self.assertEqual(self.call(venue, log, "--instrument", "OTHER", "SYNUSD", "--complete", venue, "2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z")[0], 1)
+            same = "--instrument", "OTHER", "SYNUSD"
+            period = "--complete", venue, "2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z"
+            # T2 is not in the venue's file. A date alone proves nothing, and the answer says so.
+            log.write_bytes(own(dict(at="09:10:00", quantity=2, price=100, trade_id="T2", instrument="OTHER")).data)
+            code, text = self.call(venue, log, *same, *period)
+            self.assertEqual((code, "1: A complete period was stated without" in text.replace("File ", "")), (0, True))
+            code, text = self.call(venue, log, *same, *period, "--scope", venue, "fills", "in-file", "all")
+            self.assertEqual((code, "1 missing" in text), (1, True))
+            self.assertEqual(self.call(venue, log, *same, *period, "--scope", venue, "fills", "main", "SYNUSD")[0], 1)
+            self.assertEqual(self.call(venue, log, *same, *period, "--scope", venue, "fills", "main", "OTHER")[0], 0)
+            self.assertEqual(self.call(venue, log, *same, *period, "--scope", venue, "everything", "main", "all")[0], 2)
+
+    def test_what_was_not_checked_is_said(self):
+        with TemporaryDirectory() as folder:
+            venue, log, page, saved = (Path(folder, n) for n in ("SYNNAME-venue.csv", "SYNNAME-log.csv", "a.html", "a.json"))
+            venue.write_bytes(kraken(("T1", "O1", "09:00:00", "buy", 100, 1, 1)).data)
+            log.write_bytes(own(dict(at="09:00:00", quantity=1, price=100, trade_id="T1", fee=9, fee_currency="USD")).data)
+            code, text = self.call(venue, log, "--html", page, "--json", saved)
+            reason = "The venue file does not state the currency of its fee."
+            self.assertEqual((code, f"0 equal, 0 different, 1 not checked (1: {reason})" in text), (0, True))
+            shown = page.read_text()
+            self.assertIn(f"<td>not checked</td><td>1</td><td>{reason}</td>", shown)
+            self.assertIn("<pre>2:2 with 1:2</pre>", shown)
+            self.assertIn("Keep this page private.", shown)
+            for made in (text, shown, saved.read_text()):  # the names on the disk are in no output
+                self.assertNotIn("SYNNAME", made)
+            with self.assertRaises(SystemExit):
+                self.call("--help")
 
     @covers("GA-6")
     def test_saved_result_leads_to_the_original_row(self):

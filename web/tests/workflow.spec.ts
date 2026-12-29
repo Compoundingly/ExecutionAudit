@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { choose, KRAKEN, open, OWN, saved, upload } from './helpers'
+import { choose, KRAKEN, open, OWN, saved, stateComplete, upload } from './helpers'
 
 const examples = join(import.meta.dirname, '../../examples')
 const example = (name: string) => upload(name, readFileSync(join(examples, name), 'utf8'))
@@ -30,15 +30,12 @@ test('two files lead to findings, the original row and the same report twice', a
   await count('Conflict').click()
   await page.locator('details').first().click()
   await expect(page.getByRole('cell', { name: '101.3', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Own log: synthetic-own-log.csv, row 6' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Venue: synthetic-kraken-trades.csv, row 4' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Own log: File 2, row 6' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Venue: File 1, row 4' })).toBeVisible()
   await expect(page.getByText('151.80', { exact: true })).toBeVisible()
 
   // The user states that both files are complete for the day: the three become missing.
-  for (const number of [0, 1]) {
-    await page.getByRole('button', { name: 'Yes, that is true' }).nth(number).click()
-    await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(number + 1)
-  }
+  for (const number of [0, 1]) await stateComplete(page, number)
   await expect(count('Missing')).toHaveText('3')
   await expect(count('Not covered')).toHaveText('0')
 
@@ -48,10 +45,7 @@ test('two files lead to findings, the original row and the same report twice', a
   await choose(page, example('synthetic-own-log.csv'), example('synthetic-kraken-trades.csv'))
   await page.getByLabel('SYN/USD in the own log is').selectOption('SYNUSD')
   await page.getByRole('button', { name: 'Continue' }).click()
-  for (const number of [0, 1]) {
-    await page.getByRole('button', { name: 'Yes, that is true' }).nth(number).click()
-    await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(number + 1)
-  }
+  for (const number of [0, 1]) await stateComplete(page, number)
   expect((await saved(page, 'Save report')).equals(html)).toBe(true)
   expect((await saved(page, 'Save full result as JSON')).equals(json)).toBe(true)
 
@@ -60,7 +54,8 @@ test('two files lead to findings, the original row and the same report twice', a
   const files = ['synthetic-kraken-trades.csv', 'synthetic-own-log.csv'].map((name) => join(examples, name))
   const day = ['2026-01-05T00:00:00Z', '2026-01-06T00:00:00Z']
   const run = () => execFileSync('python3', ['-m', 'execution_audit', ...files, '--instrument', 'SYN/USD', 'SYNUSD',
-    '--complete', files[0]!, ...day, '--complete', files[1]!, ...day, '--json', join(folder, 'a.json'), '--html', join(folder, 'a.html')],
+    ...[[files[0]!, 'fills'], [files[1]!, 'fills,orders']].flatMap(([file, records]) => ['--complete', file!, ...day, '--scope', file!, records!, 'in-file', 'all']),
+    '--json', join(folder, 'a.json'), '--html', join(folder, 'a.html')],
   { env: { ...process.env, PYTHONPATH: join(import.meta.dirname, '../../src') }, stdio: 'pipe' })
   expect(run).toThrow(expect.objectContaining({ status: 1 })) // 1 means conflicts or missing records were found
   expect(readFileSync(join(folder, 'a.json')).equals(json)).toBe(true)
@@ -78,7 +73,7 @@ test('a file removed while it is still being read is in no result', async ({ pag
   }, log.buffer.length)
   await open(page)
   await choose(page, example('synthetic-kraken-trades.csv'), log)
-  await page.getByRole('button', { name: 'Remove synthetic-own.csv' }).click()
+  await page.getByRole('button', { name: 'Remove Input 2' }).click()
   await expect(page.getByText('This is not an independent reconciliation.')).toBeVisible()
   await page.evaluate(() => (window as any).finishReading())
   await page.waitForTimeout(500)
@@ -107,12 +102,12 @@ test('a broken file is explained, and removing it brings the result back', async
   await open(page)
   await choose(page, example('synthetic-kraken-trades.csv'), upload('synthetic-deep.json', '['.repeat(2_000_000)))
   await expect(page.getByRole('alert')).toContainText('nested deeper than 8 levels')
-  await page.getByRole('button', { name: 'Remove synthetic-deep.json' }).click()
+  await page.getByRole('button', { name: 'Remove Input 2' }).click()
   await expect(page.getByText('This is not an independent reconciliation.')).toBeVisible()
   await choose(page, upload('synthetic-extra.csv', `${KRAKEN},surprise\nT,O,SYNUSD,2026-01-05 09:00:00,buy,limit,1,1,0,1,0,,,x\n`))
   await page.getByRole('button', { name: 'Ignore this field and continue' }).click()
   await expect(page.getByText('Ignored on your instruction: surprise')).toBeVisible()
-  await page.getByRole('button', { name: 'Remove synthetic-extra.csv' }).click()
+  await page.getByRole('button', { name: 'Remove Input 3' }).click()
   await page.evaluate(() => { // built in the page, because the test tool cannot hand over more than 50 MB
     const input = document.querySelector<HTMLInputElement>('input[type=file]')!
     const list = new DataTransfer()
@@ -154,7 +149,7 @@ test('Backpack website export: asked about, shown without identifiers, and never
   await expect(page.getByRole('alert')).toContainText("the system order type 'SYNWORD'")
   await page.getByRole('button', { name: 'marks an ordinary fill' }).click()
   await expect(page.getByRole('alert')).toContainText('Records with the same identifier are in account A.')
-  await page.getByLabel(/^The account that synthetic-own-log.csv/).selectOption('account A')
+  await page.getByLabel(/^The account that Input 2/).selectOption('account A')
   await page.getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByText('It proves no absence.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Yes, that is true' })).toHaveCount(1) // the log only
@@ -162,9 +157,7 @@ test('Backpack website export: asked about, shown without identifiers, and never
   await page.getByRole('button', { name: /^Conflict: 1/ }).click()
   await page.locator('details').first().click()
   await expect(page.locator('dd', { hasText: 'order 1' })).toHaveCount(2) // the same order in both rows
-  const shown = await page.locator('main').innerText()
-  const outputs = [shown.replace(/^.*\bRemove$/gm, '').replace('synthetic_SYNSUBNAME_trades.csv', ''), // the list of chosen files, on this screen only
-    (await saved(page, 'Save report')).toString(), (await saved(page, 'Save full result as JSON')).toString()]
+  const outputs = [await page.locator('main').innerText(), (await saved(page, 'Save report')).toString(), (await saved(page, 'Save full result as JSON')).toString()]
   for (const text of outputs) {
     expect(text).not.toMatch(/SYN-(CLIENT|ORDER|SUB|USER)|SYNSUBNAME/)
     expect(text).toContain('left out on purpose')
@@ -224,18 +217,41 @@ test('files are added to a saved result, and only what is new is listed', async 
   const log = (trade: string, minute: string) => upload(`synthetic-log-${trade}.csv`, `${OWN}\nfill,2026-01-05T09:${minute}:00Z,SYNUSD,buy,1,1,,${trade}\n`)
   await open(page)
   await choose(page, venue, log('T1', '00'))
-  await page.getByRole('button', { name: 'Yes, that is true' }).first().click()
-  await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(1)
+  await stateComplete(page)
   const earlier = { name: 'synthetic-result.json', mimeType: 'application/json', buffer: await saved(page, 'Save full result as JSON') }
   await page.reload()
   await open(page)
   await choose(page, earlier, log('T2', '01'))
-  await expect(page.getByRole('alert')).toContainText('Please choose these unchanged files again: synthetic-venue.csv')
+  await expect(page.getByRole('alert')).toContainText('Please choose these unchanged files again: kraken-trades-csv, 2 records from 2026-01-05 to 2026-01-05, SHA-256')
   await choose(page, log('T1', '00'), venue)
-  await expect(page.getByText(/^Added: synthetic-log-T2.csv\. 0 findings are new, 1 changed, 1 stayed the same\.$/)).toBeVisible()
+  await expect(page.getByText(/^Added: File \d\. 0 findings are new, 1 changed, 1 stayed the same\.$/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(1) // the earlier statement still holds
   await expect(page.locator('details')).toHaveCount(1)
   await expect(page.locator('details')).toContainText('changed, was not covered')
   await page.getByLabel('List only findings that are new or changed').uncheck()
   await expect(page.locator('details')).toHaveCount(2)
+})
+
+test('what is not proven or not checked is said, and a statement holds only for its markets', async ({ page }) => {
+  // The log has 201 between two fills of an export that was filtered.
+  const fill = (tid: number, minute: number) => ({ coin: 'SYN', px: '10', sz: '1', side: 'B', time: 1767603600000 + minute * 60_000, oid: tid, tid,
+    fee: '0.1', feeToken: 'USDC', crossed: true })
+  const log = [0, 1, 2].map((n) => `fill,2026-01-05T09:0${n}:00Z,SYN,buy,1,10,,${200 + n}`)
+  await open(page)
+  await choose(page, upload('synthetic-fills.json', JSON.stringify([fill(200, 0), fill(202, 2)])), upload('synthetic-log.csv', [OWN, ...log].join('\n')))
+  const count = (outcome: string) => page.getByRole('button', { name: new RegExp(`^${outcome}: \\d+, Own log against venue, fills$`) })
+  await expect(count('Missing')).toHaveText('0')
+  await expect(count('Not covered')).toHaveText('1')
+  await expect(page.getByText('2 not checked. The own log gives no fee.')).toBeVisible()
+  await count('Match').click()
+  await expect(page.locator('summary').first()).toContainText('Fee not checked. The own log gives no fee.')
+  const venue = page.locator('form.period').first()
+  await venue.getByLabel('Only some').check()
+  await expect(venue.getByRole('button', { name: 'Yes, that is true' })).toBeDisabled()
+  await venue.getByRole('checkbox', { name: 'SYN' }).check()
+  await venue.getByRole('button', { name: 'Yes, that is true' }).click()
+  await expect(count('Missing')).toHaveText('1')
+  await expect(page.getByText(/Complete for fills from .*, for SYN\. Stated by the user\./)).toBeVisible()
+  await page.getByRole('button', { name: 'Take back' }).click()
+  await expect(count('Missing')).toHaveText('0')
 })

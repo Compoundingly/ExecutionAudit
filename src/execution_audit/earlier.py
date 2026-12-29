@@ -12,6 +12,13 @@ from .errors import ImportStopped, Question
 from .reading import text_of
 
 FORMAT = "execution-audit-result/1"
+# What changed with 0.1.0rc3, for people who continue a result of an earlier version.
+BEFORE_RC3 = ("0.1.0.dev", "0.1.0rc1", "0.1.0rc2")
+SINCE_RC3 = (
+    "That version could say \"missing\" without knowing whether a file was filtered. Now a file proves absence only after you state "
+    "for which period, records, accounts and instruments it is complete, so a finding can change from missing to not covered. "
+    "It also did not say when a fee was not checked, and calculated slippage for orders whose side is in dispute."
+)
 GROUPS = {"F1": "F", "F2": "F", "F3": "F", "F4": "F", "O1": "O", "O2": "O"}  # rules that answer the same question
 
 
@@ -31,8 +38,8 @@ class Earlier:
             if content["format"] != FORMAT:
                 raise ImportStopped("saved_result", "This saved result has a format that this version cannot continue.")
             self.sha256, self.software, self.settings = saved["content_sha256"], str(content["software"]), dict(content["settings"])
-            names = dict(saved["file_names"])
-            self.files = {f["sha256"]: {"name": str(names.get(f["sha256"])), "records": sum(f["records"].values()),
+            # The names in file_names are not used: up to version 0.1.0rc2 they were the names on the disk.
+            self.files = {f["sha256"]: {"sha256": str(f["sha256"]), "reader": str(f["adapter"]), "records": sum(f["records"].values()),
                                         "first": str(f["first_record"]), "last": str(f["last_record"])} for f in content["files"]}
             self.findings = list(findings(content))
         except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
@@ -47,9 +54,14 @@ class Earlier:
     def ask_for_files(self, inputs):
         missing = [f for sha256, f in self.files.items() if sha256 not in {i.sha256 for i in inputs}]
         if missing:
-            names = "; ".join(f"{f['name'][:80]} ({f['records']} records from {f['first'][:10]} to {f['last'][:10]})" for f in missing[:20])
+            names = "; ".join(f"{f['reader'][:40]}, {f['records']} records from {f['first'][:10]} to {f['last'][:10]}, SHA-256 {f['sha256'][:12]}"
+                              for f in missing[:20])
             raise Question("earlier_files", "A saved result does not contain the files it was made from. Please choose these unchanged "
                            f"files again: {names}. Or remove the saved result to start anew.", missing=missing[:100])
+
+    def explanation(self):
+        """Why findings can differ although no file did, or None."""
+        return SINCE_RC3 if self.software.startswith(BEFORE_RC3) else None
 
     def compare(self, result):
         """For every finding of the new result: new, changed with the earlier outcomes, or None if nothing changed."""

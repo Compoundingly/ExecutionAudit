@@ -5,6 +5,7 @@ from .model import BUY, FINAL
 from .reconcile import MATCH, notional, scope, total
 from .values import EXACT, ZERO, divide, show
 
+HALF = EXACT.create_decimal("0.5")
 NEEDS_BENCHMARK = "external market prices, which this version does not read"
 NEEDS_CONVERSION = "an explicit source for converting currencies"
 NEEDS_CURRENCY = "the fee currency, which the file does not state"
@@ -73,28 +74,76 @@ def fees(fills):
     return {"by_currency": rows, "fills_without_fee": without, "one_total": one_total}
 
 
-def order_metrics(work):
-    """Fill rate, slippage and timing, from orders whose fills are proven complete and caused by no system order."""
+DISPUTED = "The files disagree on whether the order was a buy or a sell."
+UNPROVEN = "The fills of the order are not proven complete."
+NO_FILLS = "The order has no fills."
+SYSTEM_ORDER = "A system order of the venue is involved."
+
+
+def order_metrics(work, numbered):
+    """Fill rate, slippage and timing, from orders whose fills are proven complete and caused by no system order.
+
+    numbered turns references to records into pairs of file number and row.
+    """
     orders = {o.ref: o for o in (*work.own_orders, *work.venue_orders)}
     fills = {f.ref: f for f in (*work.own.fills, *work.venue.fills)}
-    checked = {}
+    checked, by_system = defaultdict(list), set()
     for finding in work.findings:
         if finding.rule == "O3" and finding.outcome == MATCH:
             order, found = orders[finding.left[0]], [fills[r] for r in finding.right]
-            if not (order.system_type or any(f.system_type for f in found)):
-                checked.setdefault(finding.comparison, []).append((order, found))
-    # The own order knows the decision; the venue's fills know the price. Join them over a matched order.
-    partner = {f.right[0]: orders[f.left[0]] for f in work.findings
-               if f.rule == "O1" and f.left and f.right}
-    joined = list(checked.get("own_log_against_venue", ()))
-    joined += [(partner[o.ref], found) for o, found in checked.get("venue_against_itself", ()) if o.ref in partner]
+            if order.system_type or any(f.system_type for f in found):
+                by_system.add(order.ref)
+            else:
+                checked[finding.comparison].append((order, found))
+    # The own order knows the decision; the venue's fills know the price. Join them over a linked order.
+    partners = defaultdict(list)
+    for f in work.findings:
+        if f.rule == "O1" and f.left and f.right:
+            partners[f.right[0]].append(orders[f.left[0]])
+    partner = {ref: own[0] for ref, own in partners.items() if len(own) == 1}
+    joined = [(order, found, {order.ref}) for order, found in checked["own_log_against_venue"]]
+    joined += [(partner[o.ref], found, {partner[o.ref].ref, o.ref}) for o, found in checked["venue_against_itself"] if o.ref in partner]
+    by_system |= {own.ref for ref, own in partner.items() if ref in by_system}
+    # Only a cost has a sign, so only a cost needs a side that nothing disputes.
+    disputed = disputed_records(work)
+    agreed, reasons = [], {}
+    for order, found, refs in joined:
+        if in_dispute(order, found, refs, disputed):
+            reasons[order.ref] = DISPUTED
+        elif not found:
+            reasons[order.ref] = NO_FILLS
+        else:
+            agreed.append((order, found))
+    counted = {order.ref for order, _ in agreed}
+    left_out = [(DISPUTED if o.ref in disputed else reasons.get(o.ref) or (SYSTEM_ORDER if o.ref in by_system else UNPROVEN), o)
+                for o in work.own_orders if o.decision_price is not None and o.ref not in counted]
+    pairs = [(order, found) for order, found, _ in joined]
     return {
-        "fill_rate": {name: fill_rate(pairs) for name, pairs in sorted(checked.items())}
+        "fill_rate": {name: fill_rate(found) for name, found in sorted(checked.items()) if found}
         or unavailable("orders with a final state and a remaining quantity, together with their fills"),
-        "slippage": slippage(joined),
-        "timing": timing(joined),
+        "slippage": slippage(agreed, bool(left_out)),
+        "slippage_left_out": count_left_out(left_out, numbered),
+        "timing": timing(pairs),
         "market_benchmark": unavailable(NEEDS_BENCHMARK),
     }
+
+
+def disputed_records(work):
+    """Every record in a finding that says that two files, or an order and its fills, differ in the side."""
+    return {ref for f in work.findings if any(name == "side" for name, _, _ in f.fields) for ref in (*f.left, *f.right)}
+
+
+def in_dispute(order, found, refs, disputed):
+    return any(ref in disputed for ref in refs) or any(f.ref in disputed or f.side != order.side for f in found)
+
+
+def count_left_out(left_out, numbered):
+    """Own orders with a decision price that no cost is given for, with the reason and their rows."""
+    groups = defaultdict(list)
+    for reason, order in left_out:
+        groups[scope(order), reason].append(order.ref)
+    return [{"venue": key[0], "account": key[1], "instrument": key[2], "reason": reason, "orders": len(refs), "records": numbered(sorted(refs))}
+            for (key, reason), refs in sorted(groups.items())]
 
 
 def fill_rate(pairs):
@@ -111,8 +160,8 @@ def fill_rate(pairs):
     return result
 
 
-def slippage(joined):
-    """Positive means worse than the price at the decision."""
+def slippage(joined, some_left_out):
+    """Positive means worse than the price at the decision. Weighted by the value at the decision price."""
     groups = defaultdict(list)
     for order, found in joined:
         if order.decision_price is not None and found:
@@ -121,7 +170,8 @@ def slippage(joined):
             cost = EXACT.subtract(value, base) if order.side == BUY else EXACT.subtract(base, value)
             groups[scope(order)].append((cost, base))
     if not groups:
-        return unavailable("a decision price in the own log, for orders whose fills are proven complete")
+        return unavailable("an order whose side is not in dispute and whose fills are proven complete" if some_left_out
+                           else "a decision price in the own log, for orders whose fills are proven complete")
     result = []
     for key, rows in sorted(groups.items()):
         cost, base = total(r[0] for r in rows), total(r[1] for r in rows)
@@ -139,9 +189,16 @@ def timing(joined):
                        for order, found in joined if found and getattr(order, field) is not None)
         result[f"{field}_to_first_fill"] = {
             "available": True, "orders": len(waits),
-            "milliseconds": {"smallest": ms(waits[0]), "median": ms(waits[(len(waits) - 1) // 2]), "largest": ms(waits[-1])},
+            "milliseconds": {"smallest": ms(waits[0]), "median": ms(median(waits)), "largest": ms(waits[-1])},
         } if waits else unavailable(f"the column {field} in the own log, for orders whose fills are proven complete")
     return result
+
+
+def median(ordered):
+    """The middle value, or the point halfway between the two middle ones. Halves are exact."""
+    middle = len(ordered) // 2
+    pair = ordered[middle] + ordered[middle if len(ordered) % 2 else middle - 1]
+    return EXACT.multiply(EXACT.create_decimal(pair), HALF)
 
 
 def ms(nanoseconds):

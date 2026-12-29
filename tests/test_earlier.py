@@ -2,13 +2,15 @@
 import json
 import random
 import unittest
+from pathlib import Path
 
-from synthetic import Input, analyze, bx, bx_row, complete, covers, kraken, own
-from execution_audit import ImportStopped, Question
+from synthetic import DAY, Input, analyze, as_file, bx, bx_row, complete, covers, hl_fill, kraken, own
+from execution_audit import ImportStopped, Question, verify
 from execution_audit.earlier import Earlier
 from execution_audit.session import Session
 from test_random_records import ROUNDS, scenario
 
+SAVED = Path(__file__).parent / "saved"
 VENUE = kraken(("T1", "O1", "09:00:00", "buy", 100, 1, 0), ("T2", "O2", "09:01:00", "buy", 100, 1, 0), ("T3", "O3", "09:02:00", "buy", 100, 1, 0))
 LOG = own(dict(at="09:00:00", quantity=1, price=100, trade_id="T1"), dict(at="09:01:00", quantity=2, price=100, trade_id="T2"))
 MORE = Input("synthetic-more.csv", own(dict(at="09:02:00", quantity=1, price=100, trade_id="T3"),
@@ -17,7 +19,7 @@ MORE = Input("synthetic-more.csv", own(dict(at="09:02:00", quantity=1, price=100
 
 def session(*inputs, settings=None):
     s = Session()
-    return s, json.loads(s.analyze([i.name for i in inputs], [i.data for i in inputs], json.dumps(settings or {})))
+    return s, json.loads(s.analyze([i.data for i in inputs], json.dumps(settings or {})))
 
 
 class Adding(unittest.TestCase):
@@ -32,7 +34,7 @@ class Adding(unittest.TestCase):
             # T1 still agrees and T2 still conflicts. T3 was not covered and now agrees. T4 is only in the new file.
             lines = {line["outcome"]: (line["new"], line["changed"], line["same"]) for line in shown["earlier"]["lines"]}
             self.assertEqual(lines, {"match": (0, 1, 1), "conflict": (0, 0, 1), "missing": (1, 0, 0)})
-            self.assertEqual((shown["earlier"]["added"], shown["earlier"]["gone"]), (["synthetic-more.csv"], 0))
+            self.assertEqual((shown["earlier"]["added"], shown["earlier"]["gone"]), (["File 2"], 0))
             page = json.loads(s.page(shown["sha256"], "own_log_against_venue", "fill", "match", 0, 9, True))
             self.assertEqual([f["since"] for f in page["findings"]], ["changed, was not covered"])
         # Nothing added: nothing is new.
@@ -61,11 +63,54 @@ class Adding(unittest.TestCase):
             s, shown = session(*everything, settings={"files": {i.sha256: settings["files"][i.sha256] for i in files if i not in known}})
             self.assertEqual(s.save(shown["sha256"], "json"), together, seed)
 
+    def test_results_of_version_0_1_0rc2(self):
+        """They keep their hash. Continued with this version, a changed conclusion says why."""
+        head = "record,time,instrument,side,quantity,price,trade_id\n"
+        log = Input("", (head + "".join(f"fill,2026-01-05T09:0{n}:00Z,SYN,buy,1,10,{200 + n}\n" for n in range(3))).encode())
+        fills = as_file([hl_fill(200, 1, 0, "1"), hl_fill(202, 3, 120, "1")])
+        old = (SAVED / "synthetic-result-0.1.0rc2-automatic-period.json").read_bytes()
+        self.assertTrue(verify(old))
+        content = json.loads(old)["content"]
+        self.assertEqual([(f["identifier"], f["outcome"]) for f in content["findings"]], [("201", "missing")])
+        # The old version took a filtered export for complete. Now 201 is not covered, until the user states the scope.
+        s, shown = session(Input("", old), log, fills)
+        self.assertEqual([(f.key, f.outcome) for f in s.result.work.findings if f.outcome != "match"], [("201", "not_covered")])
+        lines = {line["outcome"]: (line["new"], line["changed"], line["same"]) for line in shown["earlier"]["lines"]}
+        self.assertEqual(lines, {"match": (0, 0, 2), "not_covered": (0, 1, 0)})
+        self.assertIn("filtered", shown["earlier"]["explanation"])
+        self.assertNotIn("SYNNAMEMARKER", json.dumps(shown) + s.save(shown["sha256"], "json").decode() + s.save(shown["sha256"], "html").decode())
+        s, _ = session(Input("", old), log, fills, settings=complete(fills))
+        self.assertEqual([(f.key, f.outcome) for f in s.result.work.findings if f.outcome != "match"], [("201", "missing")])
+        # A missing file is described without its name, which the old result still holds.
+        self.assertIn(b"SYNNAMEMARKER", old)
+        _, shown = session(Input("", old), log)
+        self.assertNotIn("SYNNAMEMARKER", json.dumps(shown))
+        self.assertIn("hyperliquid-fills-json, 2 records", shown["problem"]["message"])
+
+        # The user of the old version stated a period, but nothing asked for its scope.
+        venue = kraken(("T1", "O1", "09:00:00", "buy", 100, 1, 1))
+        mine = own(dict(at="09:00:00", quantity=1, price=100, trade_id="T1", fee=9, fee_currency="USD"),
+                   dict(at="10:00:00", quantity=1, price=100, trade_id="T2"))
+        old = (SAVED / "synthetic-result-0.1.0rc2-stated-period.json").read_bytes()
+        self.assertTrue(verify(old))
+        s, shown = session(Input("", old), venue, mine)
+        self.assertEqual([(f.key, f.outcome) for f in s.result.work.findings if f.outcome != "match"], [("SYN-T2", "not_covered")])
+        self.assertEqual([n["rule"] for n in shown["content"]["notes"]], ["D11"])
+        self.assertEqual(shown["content"]["settings"]["files"][venue.sha256], {"complete_from": DAY[0], "complete_to": DAY[1]})
+        self.assertEqual(shown["content"]["fee_check"]["unchecked"], [
+            {"reason": "The venue file does not state the currency of its fee.", "findings": 1, "matches": 1}])
+        s, shown = session(Input("", old), venue, mine, settings=complete(venue))
+        self.assertEqual([(f.key, f.outcome) for f in s.result.work.findings if f.outcome != "match"], [("SYN-T2", "missing")])
+        # A result of this version needs no such explanation.
+        _, shown = session(Input("", s.save(shown["sha256"], "json")), venue, mine)
+        self.assertIsNone(shown["earlier"]["explanation"])
+
     def test_a_missing_file_and_a_damaged_result(self):
         saved = analyze([VENUE, LOG]).as_json()
         _, shown = session(Input("r.json", saved), LOG, MORE)
         self.assertEqual((shown["problem"]["kind"], shown["problem"]["code"]), ("question", "earlier_files"))
-        self.assertIn("synthetic-kraken.csv (3 records from 2026-01-05 to 2026-01-05)", shown["problem"]["message"])
+        self.assertIn(f"kraken-trades-csv, 3 records from 2026-01-05 to 2026-01-05, SHA-256 {VENUE.sha256[:12]}.", shown["problem"]["message"])
+        self.assertNotIn("synthetic-kraken", json.dumps(shown))
         changed = saved.replace(b'"conflict"', b'"matching"')
         self.assertNotEqual(changed, saved)
         for data in (changed, b'{"content_sha256":1}', b'{"content":{},"content_sha256":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"}',

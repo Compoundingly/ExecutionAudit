@@ -9,6 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = "ABC"
+SCOPE = {"records": ["fill"], "accounts": "in_file", "instruments": "all"}  # what the question told the models too
 
 
 def product(folder, truth, turn):
@@ -17,7 +18,7 @@ def product(folder, truth, turn):
     from execution_audit import Input, analyze
 
     files = {name: Input(name, (folder / name).read_bytes()) for name in ("exchange.csv", "log.csv")}
-    settings = {"files": {files[name].sha256: {"complete_from": a, "complete_to": b} for name, (a, b) in truth["settings"].items()}}
+    settings = {"files": {files[name].sha256: {"complete_from": a, "complete_to": b, "complete_scope": SCOPE} for name, (a, b) in truth["settings"].items()}}
     result = analyze(list(files.values())[:: 1 if turn % 2 else -1], settings)
     names = {i.sha256: name for name, i in files.items()}
     errors = []

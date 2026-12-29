@@ -88,12 +88,18 @@ class Event(Record):
 
 
 class Coverage:
-    """The period in which a file can prove that a record is absent."""
+    """The period and the scope in which a file can prove that a record is absent."""
 
-    __slots__ = ("start", "end", "basis")
+    __slots__ = ("start", "end", "basis", "accounts", "instruments")
 
-    def __init__(self, start, end, basis):
+    def __init__(self, start, end, basis, accounts, instruments):
         self.start, self.end, self.basis = start, end, basis
+        self.accounts = accounts  # (venue, account) pairs
+        self.instruments = instruments  # names, or None if the user stated that the file is not filtered
+
+    def covers(self, record):
+        return (record.venue, record.account) in self.accounts and (
+            self.instruments is None or record.instrument in self.instruments)
 
     def includes(self, time, margin):
         return (

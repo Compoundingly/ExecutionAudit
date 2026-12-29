@@ -4,15 +4,16 @@ import type { Answer, Settings } from './types'
 type Stopped = Extract<Answer, { problem: unknown }>
 
 /** The import stopped. Some stops are questions the user can answer here. */
-export function Questions(props: { answer: Stopped; settings: Settings; onAnswer: (settings: Settings) => void }) {
-  const { problem, file_names } = props.answer
+export function Questions(props: { answer: Stopped; names: Record<string, string>; settings: Settings; onAnswer: (settings: Settings) => void }) {
+  const { problem } = props.answer
+  const names = props.names
   const { file, fields, instruments, accounts, value } = problem.details
   const own = (file && props.settings.files[file]) || {}
   const answer = (next: object) => props.onAnswer({ ...props.settings, files: { ...props.settings.files, [file!]: { ...own, ...next } } })
   return (
     <section className={problem.kind === 'question' ? 'ask' : 'stop'} role="alert">
       <h2>{problem.kind === 'question' ? 'A question before we continue' : 'This file cannot be used'}</h2>
-      {file && <p><strong>{file_names[file]}</strong></p>}
+      {file && <p><strong>{names[file]}</strong></p>}
       <p>{problem.message}</p>
       {problem.code === 'unknown_field' && file && fields && (
         <button
@@ -39,9 +40,9 @@ export function Questions(props: { answer: Stopped; settings: Settings; onAnswer
       )}
       {accounts && (
         <Choices
-          items={accounts.map((a) => ({ ...a, label: `The account that ${file_names[a.file]} ${a.name === 'not named' ? 'does not name' : 'means'}, first in row ${a.row}, is` }))}
+          items={accounts.map((a) => ({ ...a, label: `The account that ${names[a.file]} ${a.name === 'not named' ? 'does not name' : 'means'}, first in row ${a.row}, is` }))}
           hint="Records with the same identifier are in"
-          onAnswer={(names) => props.onAnswer({ ...props.settings, accounts: { files: problem.details.files ?? [], names } })}
+          onAnswer={(meant) => props.onAnswer({ ...props.settings, accounts: { files: problem.details.files ?? [], names: meant } })}
         />
       )}
       {problem.kind === 'stopped' && <p>Nothing from any file was used. Remove the file above or choose another one.</p>}

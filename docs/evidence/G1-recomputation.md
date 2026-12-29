@@ -2,7 +2,7 @@
 
 Question: does a second program, written without seeing the product, get the same results?
 
-Answer: yes, on 280 invented cases and for the rules they cover. Repeat it with
+Answer: yes, on 280 invented cases, for the rules they cover, and for the rules as they were until 0.1.0rc2. The rules changed with 0.1.0rc3 have **not** been recomputed independently yet, see the next section. Repeat it with
 
 ```sh
 python3 tests/recompute/independent.py tests/recompute/synthetic-inputs-2.json results.json
@@ -12,6 +12,13 @@ python3 tests/recompute/compare.py results-3.json tests/recompute/synthetic-inpu
 ```
 
 `tests/recompute/independent.py` was written by OpenAI Codex from `tests/recompute/RULES.md`, `docs/OWN-LOG.md` and invented cases alone. It worked in a folder with nothing else in it, without network and without access to other folders. Both were tested before the run, and again with the permissions the run really had. Its code was read before it was run here, and it is included unchanged. All records are synthetic.
+
+## Prepared, not run yet: the rules changed with 0.1.0rc3
+What proves absence, the verdict on fees, disputed sides in slippage, and the median. `RULES.md` describes them, and `synthetic-inputs-4.json` holds 80 new invented cases. A new program has to be written from these two alone.
+
+- The rule page was tried out here with an adapted copy of the first program: no difference in 6,645 statements. This shows that the page can be programmed. It is not independent and does not count.
+- The cases notice errors: ignoring the stated scope in the core changes 10 of 80 cases, giving disputed orders a cost 57, taking the lower middle value 29, counting unchecked fees as equal all 80.
+- The runs below keep their date and version. To repeat them, `compare.py` puts back the three rules that have changed since, and states the period that version 0.1.0rc2 assumed for Hyperliquid fills.
 
 ## Third run, 2026-12-27, only the rules that changed for Backpack
 Fills without a trade identifier, orders that state the executed quantity but no end time, and sums of rounded numbers. `tests/recompute/independent_backpack.py` is a new program, written by Codex in the same isolated way from `RULES.md` and `RULES-BACKPACK.md`, with 120 new cases.

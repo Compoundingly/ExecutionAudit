@@ -2,12 +2,12 @@
 import json
 
 from . import adapters
-from .analysis import Input, analyze, shown_names
+from .analysis import Input, analyze
 from .earlier import Earlier, is_saved_result
 from .errors import ImportStopped
 from .report import render
 
-LEFT_OUT = ("findings", "matches", "rules")
+LEFT_OUT = ("findings", "matches", "fee_check", "rules")
 
 
 class Session:
@@ -16,10 +16,15 @@ class Session:
         self.inputs = {}
         self.states = None  # what changed against an earlier result, one entry for each finding
 
-    def analyze(self, names, buffers, settings):
-        """Returns an overview, or the question or problem that stopped the import."""
+    def analyze(self, buffers, settings):
+        """Returns an overview, or the question or problem that stopped the import.
+
+        "chosen" has the hash of every buffer in its order, so the page can name the files by its own labels.
+        The names on the disk never get here.
+        """
         self.result = None
-        inputs = [Input(name, data) for name, data in zip(names, buffers, strict=True)]
+        inputs = [Input("", data) for data in buffers]
+        chosen = [i.sha256 for i in inputs]
         self.inputs = {i.sha256: i for i in inputs}
         settings = json.loads(settings)
         present = {i.sha256 for i in inputs}  # the page keeps answers for files that were removed again
@@ -36,12 +41,14 @@ class Session:
             settings["files"] = {k: v for k, v in settings.get("files", {}).items() if k in present}
             self.result = analyze(inputs, settings)
         except ImportStopped as problem:
-            return dump({"problem": problem.as_dict(), "file_names": shown_names([*inputs, *saved]), "settings": settings})
+            return dump({"problem": problem.as_dict(), "chosen": chosen, "settings": settings})
         if earlier:
             self.states, gone = earlier.compare(self.result)
         content = self.result.content
         return dump({
-            "content": {k: v for k, v in content.items() if k not in LEFT_OUT},
+            "content": {**{k: v for k, v in content.items() if k not in LEFT_OUT}, "fee_check": {
+                **content["fee_check"], "unchecked": [{**u, "matches": len(u["matches"])} for u in content["fee_check"]["unchecked"]]}},
+            "chosen": chosen,
             "sha256": self.result.sha256, "file_names": self.result.names, "settings": content["settings"],
             "earlier": earlier and self.since(earlier, gone),
         })
@@ -53,7 +60,7 @@ class Session:
             line = counts.setdefault(key, {"comparison": key[0], "records": key[1], "outcome": key[2], "new": 0, "changed": 0, "same": 0})
             line["same" if state is None else "new" if state == "new" else "changed"] += 1
         added = [name for sha256, name in self.result.names.items() if sha256 not in earlier.files]
-        return {"sha256": earlier.sha256, "software": earlier.software, "added": sorted(added), "gone": gone,
+        return {"sha256": earlier.sha256, "software": earlier.software, "explanation": earlier.explanation(), "added": sorted(added), "gone": gone,
                 "lines": [counts[key] for key in sorted(counts)]}
 
     def shown(self, sha256):

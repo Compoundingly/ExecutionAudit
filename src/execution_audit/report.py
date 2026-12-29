@@ -4,6 +4,7 @@ import re
 from html import escape
 
 MAX_SHOWN = 1000
+PRIVATE_CONTENT = "It holds prices, sizes, times, identifiers, your settings and original rows from your files."
 TITLES = {
     "conflict": "Conflict", "missing": "Missing", "ambiguous": "Ambiguous",
     "not_covered": "Not covered", "match": "Match",
@@ -46,24 +47,28 @@ def render(analysis):
     parts = [
         "<h1>Trading record check</h1>",
         f"<p>Result hash <code>{analysis.sha256}</code>, software {safe(c['software'])}. "
-        "The same files and settings give the same hash.</p>",
+        "The same files and settings give the same hash. The hash does not show that a file is complete, genuine or right.</p>",
+        f"<p><strong>Keep this page private.</strong> {PRIVATE_CONTENT}</p>",
         "" if c["independent"] else "<p><strong>No independent reconciliation.</strong> This needs an own log and "
         "a venue file. Checking a venue's lists against each other shows only that they agree with each other.</p>",
         "<h2>Files</h2>",
         *(f"<p>{safe(line)}</p>" for line in c["about"]),
         *(f"<p><strong>File {f['number']} is incomplete.</strong> The venue cut it off at row {f['cut_off_at_row']}. "
           "It proves no absence.</p>" for f in c["files"] if f["cut_off_at_row"]),
-        table(["No.", "Name", "Type", "Accounts", "Fills", "Orders", "Events", "SHA-256"], [
-            [f["number"], analysis.names[f["sha256"]], f["adapter"], ", ".join(f["accounts"]), f["records"]["fills"], f["records"]["orders"],
+        table(["No.", "Type", "Accounts", "Fills", "Orders", "Events", "SHA-256"], [
+            [f["number"], f["adapter"], ", ".join(f["accounts"]), f["records"]["fills"], f["records"]["orders"],
              f["records"]["events"], f["sha256"]] for f in c["files"]]),
         "<h2>What each file can prove</h2>",
-        table(["File", "Records", "Complete from", "Complete to", "Why"],
-              [[f["number"], kind, v["from"], v["to"], v["basis"]] for f in c["files"] for kind, v in f["coverage"].items()]
-              or [["all", "all", None, None, "No file proves a complete period, so nothing can be called missing."]]),
+        table(["File", "Records", "Complete from", "Complete to", "Accounts", "Instruments", "Why"],
+              [[f["number"], kind, v["from"], v["to"], ", ".join(v["accounts"]) or "none",
+                "all, not filtered" if v["instruments"] == "all" else ", ".join(v["instruments"]) or "none", v["basis"]]
+               for f in c["files"] for kind, v in f["coverage"].items()]
+              or [["all", "all", None, None, None, None, "No file is stated to be complete, so nothing can be called missing."]]),
         "<h2>Result</h2>",
         table(["Comparison", "Records", *TITLES.values()],
               [[COMPARISONS[s["comparison"]], s["records"], *(s[o] for o in TITLES)] for s in c["summary"]]),
         *(f"<p>{safe(line)}</p>" for line in c["not_compared"]),
+        *fees(c),
     ]
     if c["notes"]:
         parts += ["<h2>Data quality</h2>", table(["Rule", "Note", "File and row"], [
@@ -81,6 +86,23 @@ def render(analysis):
     ).encode()
 
 
+def fees(c):
+    """Whether the fees of linked fills agree. What was not compared is never counted as an agreement."""
+    check = c["fee_check"]
+    if not (check["equal"] or check["different"] or check["unchecked"]):
+        return
+    yield "<h2>Fees of linked fills</h2>"
+    yield table(["Fee", "Linked fills or orders", "Reason"], [
+        ["compared, equal", check["equal"], ""], ["compared, different", check["different"], "See the conflicts."],
+        *(["not checked", u["findings"], u["reason"]] for u in check["unchecked"])])
+    for u in check["unchecked"]:
+        if u["matches"]:
+            shown = "; ".join(" with ".join(", ".join(f"{file}:{row}" for file, row in side) for side in c["matches"][n][2:])
+                              for n in u["matches"][:MAX_SHOWN])
+            yield f"<p>Matches whose fee was not checked, own log with venue, as file:row. {safe(u['reason'])}</p><pre>{safe(shown)}</pre>"
+            yield shortened(u["matches"], "of these")
+
+
 def shortened(rows, what):
     if len(rows) <= MAX_SHOWN:
         return ""
@@ -92,6 +114,7 @@ def finding(f, files):
     parts = [
         f'<article class="{f["outcome"]}"><h3>{TITLES[f["outcome"]]}: {safe(f["records"])} {safe(f["identifier"] or "without identifier")}</h3>',
         f"<p>{safe(f['time'])}. {safe(f['message'])} Rule {f['rule']}.</p>",
+        f"<p>Fee not checked. {safe(f['fee']['reason'])}</p>" if f["fee"] and f["fee"]["state"] == "unchecked" else "",
         table(["Field", left, right], [[d["field"], d["left"], d["right"]] for d in f["differences"]]) if f["differences"] else "",
     ]
     for title, refs in ((left, f["left"]), (right, f["right"]), (f"Possible partner, {f['candidate_count']} in total", f["candidates"])):
@@ -134,9 +157,12 @@ def metrics(m):
         rows += [["Slippage", named(r, several), f"{r['basis_points']} basis points",
                   f"{r['orders']} orders, cost {r['cost_in_quote_currency']} in the quote currency. Positive is worse."]
                  for r in orders["slippage"]]
+    rows += [["Slippage, left out", named(r, several), None, f"Orders: {r['orders']}. {r['reason']} "
+              f"File:row {', '.join(f'{file}:{row}' for file, row in r['records'][:MAX_SHOWN])}"] for r in orders["slippage_left_out"]]
     for name, label in (("sent_time_to_first_fill", "Sending to first fill"), ("decision_time_to_first_fill", "Decision to first fill")):
         t = orders["timing"][name]
         rows.append([label, "", f"{t['milliseconds']['median']} ms median", f"{t['orders']} orders, from {t['milliseconds']['smallest']} "
                      f"to {t['milliseconds']['largest']} ms, between two clocks"] if t["available"] else [label, "", None, f"Needs {t['needs']}."])
     rows.append(["Cost against a market benchmark", "", None, f"Needs {orders['market_benchmark']['needs']}."])
     yield table(["Metric", "Instrument", "Value", "Basis"], rows)
+    yield "<p>With an even number of orders, the median is the point halfway between the two middle times.</p>"
