@@ -131,7 +131,7 @@ class Mapping(unittest.TestCase):
                 lines.append(separator.join(f'"{cells[i]}"' for i in order))
             mapping = {"separator": separator, "columns": columns, "time_format": how, "time_zone": "UTC", "decimal": decimal}
             file, books = Input("synthetic-other.csv", "\n".join(lines).encode()), kraken(*venue)
-            settings = complete(books, file)
+            settings = {"files": {**complete(books)["files"], **complete(file, records=["fill"])["files"]}}
             settings["files"][file.sha256]["mapping"] = mapping
             first, second = analyze([books, documented], complete(books, documented)), analyze([books, file], settings)
             for part in ("summary", "metrics", "matches"):
@@ -140,11 +140,11 @@ class Mapping(unittest.TestCase):
     def test_the_same_saved_mapping_in_the_app_and_the_command(self):
         file = Input("synthetic-log.csv", LOG.encode())
         session = Session()
-        problem = json.loads(session.analyze([file.name], [file.data], "{}"))["problem"]
+        problem = json.loads(session.analyze([file.data], "{}"))["problem"]
         self.assertEqual((problem["kind"], problem["code"]), ("question", "mapping"))
         self.assertEqual(json.loads(session.columns(file.sha256, ";"))["columns"][2], {"name": "B/S", "examples": ["L", "S"]})
         self.assertIn("another sign", json.loads(session.columns(file.sha256, ","))["problem"])
-        shown = json.loads(session.analyze([file.name], [file.data], json.dumps({"files": {file.sha256: {"mapping": MAPPING}}})))
+        shown = json.loads(session.analyze([file.data], json.dumps({"files": {file.sha256: {"mapping": MAPPING}}})))
         with tempfile.TemporaryDirectory() as folder:
             paths = {name: str(Path(folder, name)) for name in ("synthetic-log.csv", "mapping.json", "result.json")}
             Path(paths["synthetic-log.csv"]).write_bytes(file.data)

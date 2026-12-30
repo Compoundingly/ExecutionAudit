@@ -34,6 +34,7 @@ SABOTAGE = {
     "GA-7": lambda: mock.patch.object(report, "safe", str),
     "GA-9": lambda: mock.patch.object(kraken, "check_fields", lambda *_: []),
     "GA-10": lambda: mock.patch.object(reconcile, "INTERNAL", reconcile.INDEPENDENT),
+    "GA-11": lambda: mock.patch.object(reconcile, "UNCHECKED", reconcile.EQUAL),
 }
 
 

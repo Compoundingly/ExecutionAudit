@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ask } from './core'
 import { EXAMPLE, EXAMPLE_SETTINGS } from './example'
-import { Files, Import } from './Import'
+import { Files, Import, type Chosen } from './Import'
 import { Mapping } from './Mapping'
 import { Questions } from './Questions'
 import { Results } from './Results'
@@ -12,19 +12,20 @@ const EMPTY: Settings = { instruments: {}, files: {} }
 
 export function App() {
   const [runtime, setRuntime] = useState<'loading' | 'ready' | string>('loading')
-  const [files, setFiles] = useState<File[]>([])
+  const [files, setFiles] = useState<Chosen[]>([])
   const [settings, setSettings] = useState<Settings>(EMPTY)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [busy, setBusy] = useState(false)
   const [memory, setMemory] = useState(0)
   const [renaming, setRenaming] = useState<string | null>(null) // the file whose mapping is being changed
   const latest = useRef(0)
+  const last = useRef(0) // number of the last file chosen; a number is never used twice
 
   useEffect(() => {
     ask({ call: 'start' }).then(() => setRuntime('ready'), (error: Error) => setRuntime(error.message))
   }, [])
 
-  async function run(nextFiles: File[], nextSettings: Settings) {
+  async function run(nextFiles: Chosen[], nextSettings: Settings) {
     const turn = ++latest.current
     setFiles(nextFiles)
     setSettings(nextSettings)
@@ -34,11 +35,11 @@ export function App() {
     setBusy(true)
     try {
       // Only in the test build that proves the privacy test can fail. Removed from every other build.
-      if (import.meta.env.MODE === 'leak') void fetch(`./?leak=${encodeURIComponent(nextFiles[0]!.name)}`)
-      const buffers = await Promise.all(nextFiles.map((file) => file.slice(0, MAX_FILE_BYTES + 1).arrayBuffer()))
+      if (import.meta.env.MODE === 'leak') void fetch(`./?leak=${encodeURIComponent(nextFiles[0]!.file.name)}`)
+      const buffers = await Promise.all(nextFiles.map(({ file }) => file.slice(0, MAX_FILE_BYTES + 1).arrayBuffer()))
       if (turn !== latest.current) return // the files changed while these were being read
       const reply = await ask<{ text: string; memory: number }>(
-        { call: 'analyze', names: nextFiles.map((file) => file.name), buffers, settings: JSON.stringify(nextSettings) },
+        { call: 'analyze', buffers, settings: JSON.stringify(nextSettings) },
         buffers,
       )
       if (turn === latest.current) {
@@ -54,6 +55,10 @@ export function App() {
     }
   }
 
+  // File names can hold an account or a name. They are never shown, and never reach the calculation.
+  const number = (added: File[]): Chosen[] => added.map((file) => ({ file, label: `Input ${++last.current}` }))
+  const names = answer && ('content' in answer ? answer.file_names
+    : Object.fromEntries(answer.chosen.map((sha256, index) => [sha256, files[index]?.label ?? ''])))
   const unclear = answer && 'problem' in answer && answer.problem.code === 'mapping' ? answer.problem : undefined
   const toName = renaming ?? unclear?.details.file
   const remove = (index: number) => run(files.filter((_, i) => i !== index), files.length === 1 ? EMPTY : settings)
@@ -69,22 +74,24 @@ export function App() {
       </header>
       <Import
         disabled={runtime === 'loading' || busy}
-        onFiles={(added) => run([...files, ...added], settings)}
-        onExample={() => run(EXAMPLE(), EXAMPLE_SETTINGS)}
+        onFiles={(added) => run([...files, ...number(added)], settings)}
+        onExample={() => run(number(EXAMPLE()), EXAMPLE_SETTINGS)}
       />
-      <Files files={files} onRemove={remove} />
+      <Files files={files} overview={answer && 'content' in answer ? answer : null} onRemove={remove} />
       <p role="status" className="status">
         {runtime === 'loading' ? 'Preparing the calculation part, about 14 MB the first time.' : busy ? 'Checking the records.' : ''}
       </p>
       {answer && toName && (
         <Mapping
-          key={toName} file={toName} name={answer.file_names[toName] ?? ''} problem={unclear} known={settings.files[toName]?.mapping}
-          onDone={(mapping) => run(files, { ...settings, files: { ...settings.files, [toName]: { ...settings.files[toName], mapping } } })}
+          key={toName} file={toName} name={names?.[toName] ?? ''} problem={unclear} known={settings.files[toName]?.mapping}
+          // A statement about completeness was made about the file as it was read before, so it is asked again.
+          onDone={(mapping) => run(files, { ...settings, files: { ...settings.files, [toName]: { ...settings.files[toName], mapping,
+            complete_from: undefined, complete_to: undefined, complete_scope: undefined } } })}
           onCancel={renaming ? () => setRenaming(null) : undefined}
         />
       )}
       {answer && 'problem' in answer && !unclear && (
-        <Questions answer={answer} settings={settings} onAnswer={(next) => run(files, next)} />
+        <Questions answer={answer} names={names!} settings={settings} onAnswer={(next) => run(files, next)} />
       )}
       {answer && 'content' in answer && !renaming && (
         <div data-memory={memory}>

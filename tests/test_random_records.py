@@ -6,6 +6,7 @@ does not replace the independent recomputation in tests/recompute.
 """
 import random
 import unittest
+from datetime import UTC, datetime
 from fractions import Fraction
 
 from synthetic import (
@@ -121,15 +122,20 @@ class RandomRecords(unittest.TestCase):
                 continue
             oldest = min(f["time"] for f in fills)
             newest = max(f["time"] for f in fills)
+            needs_proof = {oid for oid, value in expected.items() if isinstance(value, tuple)}
             for oid, value in expected.items():
                 if isinstance(value, tuple):
                     begin = BASE + value[1] * 1000
                     inside = oldest + 5000 <= begin and begin + 100_000 <= newest - 5000
                     expected[oid] = value[0] if inside else "not_covered"
-            result = analyze([as_file(fills), as_file(orders)])
+            files, period = [as_file(fills), as_file(orders)], [datetime.fromtimestamp(t / 1000, UTC).isoformat() for t in (oldest, newest)]
+            result = analyze(files, complete(files[0], period=period))
             found = {int(f.key): f.outcome for f in result.work.findings if f.rule == "O3"}
             self.assertEqual(found, expected, seed)
             self.assertFalse(result.content["independent"])
+            # Without a statement, what needs proof of absence is not covered. An order with too many fills is still a conflict.
+            open_now = {oid: "not_covered" if oid in needs_proof else value for oid, value in expected.items()}
+            self.assertEqual({int(f.key): f.outcome for f in analyze(files).work.findings if f.rule == "O3"}, open_now, seed)
 
     @covers("GA-4")
     def test_order_of_files_and_rows(self):

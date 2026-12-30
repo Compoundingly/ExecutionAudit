@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-FILES = {"synthetic-inputs.json": range(80), "synthetic-inputs-2.json": range(80, 160)}  # one file per run
+FILES = {"synthetic-inputs.json": range(80), "synthetic-inputs-2.json": range(80, 160),
+         "synthetic-inputs-4.json": range(160, 240)}  # one file per run; 3 is made by make_backpack_inputs.py
 START = datetime(2026, 1, 5, 9, tzinfo=timezone.utc)
 DAY = ["2026-01-05T00:00:00Z", "2026-01-06T00:00:00Z"]
 OWN = ("record,time,instrument,side,quantity,price,order_id,client_order_id,trade_id,status,status_time,"
@@ -80,7 +81,42 @@ def case(seed):
         for a, b in zip(log, log[1:]):
             if a.get("trade_id") and a["trade_id"] == b.get("trade_id") and a.get("client_order_id") and r.random() < 0.5:
                 a["order_id"] = b["order_id"] = ""
+    if seed >= 160:
+        change_for_0_1_0rc3(seed, fills, log)
     return as_files(r, seed, kraken, fills, orders, log)
+
+
+def change_for_0_1_0rc3(seed, fills, log):
+    """Disputed sides, fees that cannot be compared, and fees of whole orders."""
+    r = random.Random(f"rc3-{seed}")
+    for row in log:
+        if row["record"] == "order":
+            if r.random() < 0.15:
+                row["side"] = "sell" if row["side"] == "buy" else "buy"
+            if not row["decision_price"] and r.random() < 0.6:
+                row["decision_price"] = str(r.randrange(1, 900))
+            continue
+        charged = [f for f in {f["tid"]: f for f in fills}.values() if row["order_id"].lstrip("SYN-O") == str(f["oid"])]
+        if not row["trade_id"] and charged and r.random() < 0.7:
+            row["fee"], row["fee_currency"] = str(sum(Decimal(f["fee"]) for f in charged)), charged[0]["feeToken"]
+        if row.get("fee"):
+            row["fee"] = r.choice([row["fee"]] * 8 + ["0", "", "-" + row["fee"].lstrip("-")])
+            row["fee_currency"] = "" if not row["fee"] or r.random() < 0.1 else row["fee_currency"]
+
+
+def scoped(seed, files, coins):
+    """What the user states: nothing, a period alone, or a period with a scope that may be too narrow."""
+    r, found = random.Random(f"scope-{seed}"), {}
+    for name, text in files.items():
+        if r.random() < 0.15:
+            continue
+        kinds = ["order"] if name == "orders.json" else ["fill"] if name != "own.csv" \
+            else [k for k in ("fill", "order") if f"\n{k}," in text]
+        begin, end = r.choice(([DAY[0], DAY[1]], [DAY[0], DAY[1]], [iso(150_000), DAY[1]], [DAY[0], iso(400_000)]))
+        scope = {"records": kinds if r.random() < 0.8 else [r.choice(kinds)],
+                 "instruments": r.choice(("all", "all", sorted(coins), [r.choice(sorted(coins))]))}
+        found[name] = {"from": begin, "to": end, "scope": scope if r.random() < 0.85 else None}
+    return found
 
 
 def ms(offset):
@@ -188,11 +224,14 @@ def as_files(r, seed, kraken, fills, orders, log):
     if log:
         files["own.csv"] = csv(OWN, log)
     complete = {name: DAY for name in files if r.random() < 0.6}
+    if seed >= 160:
+        complete = scoped(seed, files, known)
     return {"name": f"synthetic-{seed:03d}", "files": files, "complete": complete}
 
 
 if __name__ == "__main__":
     note = "Every record in this file is invented. No real trade, order or account."
     for file, seeds in FILES.items():
-        text = json.dumps({"note": note, "cases": [case(n) for n in seeds]}, indent=1) + "\n"
+        rules = {"follows": "RULES.md for 0.1.0rc3"} if min(seeds) >= 160 else {}
+        text = json.dumps({"note": note, **rules, "cases": [case(n) for n in seeds]}, indent=1) + "\n"
         Path(__file__).with_name(file).write_text(text)

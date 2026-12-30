@@ -174,6 +174,25 @@ class Export(unittest.TestCase):
             self.stops(bx(bx_row("2", 2, 1, "5", system_order_type=misplaced)), "shifted_columns", Question)
 
     @covers("GA-1")
+    def test_a_stated_account_holds_for_these_files_only(self):
+        # Two accounts, A by time first. The log has a fill of account A that the export does not have.
+        venue = bx(bx_row("1", 1, 0, "2"), bx_row("2", 2, 1, "2", subaccount_id="SYN-SUB-40127-B"))
+        mine = log(dict(at="10:00:00", quantity=2, trade_id="T9", order_id="O9"))
+
+        def found(files, names, stated_for, answered="account A"):
+            hashes = sorted(i.sha256 for i in files)
+            settings = {**complete(venue, records=["fill"], accounts=names, files=sorted(i.sha256 for i in stated_for)),
+                        "accounts": {"files": hashes, "names": {"not named": answered}}}
+            result = analyze(files, settings)
+            return next(f.outcome for f in result.work.findings if f.left), "D11" in notes(result)
+
+        self.assertEqual(found([venue, mine], ["account A"], [venue, mine]), ("missing", False))
+        self.assertEqual(found([venue, mine], ["account B"], [venue, mine]), ("not_covered", False))
+        # An older account is added and takes the name account A. The statement is not carried over to it.
+        early = bx(bx_row("0", 9, 0, "1", timestamp="2026-01-01 00:00:00", subaccount_id="SYN-SUB-40127-C"))
+        self.assertEqual(found([venue, mine, early], ["account A"], [venue, mine], "account B"), ("not_covered", True))
+
+    @covers("GA-1")
     def test_a_file_that_was_cut_off(self):
         rows = [bx_row("1", 1, 0, "2")]
         mine = log(dict(at="09:00:00", quantity=2, trade_id="T1", order_id="O1"), dict(at="10:00:00", quantity=1, trade_id="T2", order_id="O2"))
@@ -184,7 +203,7 @@ class Export(unittest.TestCase):
             self.assertEqual((notes(result), result.content["files"][0]["cut_off_at_row"]), (["D6", "D8"], 3))
             self.assertEqual(result.content["files"][0]["coverage"], {})
             report = Session()
-            shown = json.loads(report.analyze([venue.name], [venue.data], "{}"))
+            shown = json.loads(report.analyze([venue.data], "{}"))
             self.assertIn("<strong>File 1 is incomplete.</strong>", report.save(shown["sha256"], "html").decode())
             # Not even the user can call it complete.
             self.stops([venue, mine], "cut_off", settings=complete(venue, mine))
@@ -213,10 +232,10 @@ class Export(unittest.TestCase):
         mine = Input("synthetic-own-log.csv", "\n".join(text).encode())
         api = as_file([bp_fill(77, "SYN-ORDER-95", 3, "4", clientId="SYN-CLIENT-75"),
                        bp_fill(78, "SYN-ORDER-95", 4, "4", clientId="SYN-CLIENT-75")], "synthetic-api.json")
-        settings = {"files": {mine.sha256: {"ignore_fields": ["mynote"], **complete(mine)["files"][mine.sha256]}, **complete(venue)["files"]}}
+        settings = {"files": {mine.sha256: {"ignore_fields": ["mynote"], **complete(mine, records=["fill", "order"])["files"][mine.sha256]}, **complete(venue)["files"]}}
         inputs = [venue, mine, api]
         session = Session()
-        overview = session.analyze([i.name for i in inputs], [i.data for i in inputs], json.dumps(settings))
+        overview = session.analyze([i.data for i in inputs], json.dumps(settings))
         self.hides(overview)
         shown = json.loads(overview)
         pages = [session.page(shown["sha256"], line["comparison"], line["records"], outcome, 0, 1000)
@@ -251,7 +270,7 @@ class Export(unittest.TestCase):
         for text in (f"{lines[0]}\n{moved}", f"{lines[1]}\n{lines[1]}", f"{lines[0]},user_id\n{lines[1]},x",
                      f"{lines[0]},subaccount_name\n{lines[1]},SYNSUBNAME", lines[0].replace("user_id", "user") + "\n" + lines[1]):
             session = Session()
-            answer = session.analyze(["synthetic_SYNSUBNAME_trades.csv"], [text.encode()], "{}")
+            answer = session.analyze([text.encode()], "{}")
             self.assertIn("problem", json.loads(answer))
             if "user_id" in text and text != f"{lines[1]}\n{lines[1]}":
                 self.hides(answer)
@@ -292,7 +311,7 @@ class Export(unittest.TestCase):
         self.assertEqual(first.as_json(), second.as_json())
         self.assertEqual(notes(first), ["D1", "D8", "D8"])  # the same fill in two exports counts once
         self.assertEqual(first.content["metrics"]["venue_fills"][0]["buy"]["quantity"], "6")
-        self.assertEqual(set(first.names.values()), {"export 1, file name left out", "export 2, file name left out"})
+        self.assertEqual(set(first.names.values()), {"File 1", "File 2"})
 
     @covers("GA-1")
     @covers("GA-2")

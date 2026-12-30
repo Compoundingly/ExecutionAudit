@@ -17,21 +17,21 @@ The menus were taken from the exchanges' help pages in December 2026 and may hav
 A list your bot or program wrote itself, as CSV. If its columns are unknown, the app asks what each one means. Without an own log you see prices, fees and duplicates, but nothing is compared with a second source.
 
 ## 3. Load the files together and answer the questions
-The app asks instead of guessing. If you do not know an answer, stop there and tell us which question it was.
+The app asks instead of guessing. It does not show file names, because they can hold your name or account: it calls the files "Input 1", "Input 2" in the order you chose them. If you do not know an answer, stop there and tell us which question it was.
 
 ## 4. Read the result
 | Outcome | Meaning | What to do |
 |---|---|---|
-| Match | Both files have the record, and they agree | nothing |
+| Match | Both files have the record, and they agree | nothing, unless it says "Fee not checked": then the fee was not compared, and the reason is given |
 | Conflict | Both have it, but for example the price differs | open it and compare the two original rows |
-| Missing | The other file is complete for that time and does not have it | check that the period you stated is right, then look into it |
+| Missing | You stated that the other file is complete for that time and market, and it does not have it | check that your statement is right, then look into it |
 | Ambiguous | It may belong to more than one record, or has no identifier | nothing is proven. Look at the possible partners |
-| Not covered | The other file cannot show whether it should have it | not an error. If you know that the file is complete, state the period under "What each file can prove" |
+| Not covered | The other file cannot show whether it should have it | not an error. If you know that the file is complete, state for which period and markets under "What each file can prove" |
 
-"Missing" appears only after you state that a file is complete. Do this only if you are sure: a filtered export looks complete too.
+"Missing" appears only after you state that a file is complete, for a period and for all markets or some. Do this only if you are sure: the app cannot see whether an export was filtered.
 
 ## 5. Save it
-"Save report" gives a page for reading, "Save full result as JSON" a file to continue with later. Both contain your trades. Keep them to yourself.
+"Save report" gives a page for reading, "Save full result as JSON" a file to continue with later. Both contain prices, sizes, times, identifiers and original rows of your trades. Keep them to yourself.
 
 ## Report a problem without sending records
 Open a [bug report](https://github.com/Compoundingly/ExecutionAudit/issues/new/choose). It is public. Write:

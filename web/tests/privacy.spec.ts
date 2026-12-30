@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { choose, KRAKEN, open, OWN, saved, upload } from './helpers'
+import { choose, KRAKEN, open, OWN, saved, stateComplete, upload } from './helpers'
 
 const MARKER = 'SYNMARKER7Q'
 const files = [
@@ -29,9 +29,8 @@ async function workflow(page: Page) {
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('button', { name: /^Conflict: 1/ }).click()
   await page.locator('details').first().click()
-  await expect(page.getByRole('heading', { name: `Venue: ${MARKER}-file.csv, row 2` })).toBeVisible()
-  await page.getByRole('button', { name: 'Yes, that is true' }).first().click()
-  await expect(page.getByRole('button', { name: 'Take back' })).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: 'Venue: File 1, row 2' })).toBeVisible()
+  await stateComplete(page)
   expect((await saved(page, 'Save report')).toString()).toContain(MARKER)
   expect((await saved(page, 'Save full result as JSON')).toString()).toContain(MARKER)
 }
@@ -133,4 +132,67 @@ test('negative control: the recording catches a deliberate leak @local', async (
   await open(page, 'http://localhost:4174/')
   await workflow(page)
   await expect.poll(() => seen.join('\n')).toContain(MARKER)
+})
+
+test('names of files and protected columns are shown nowhere, from the first moment to the saved files', async ({ page }) => {
+  const NAME = 'SYNNAME4K'
+  const HIDDEN = /SYNNAME4K|SYN-(CLIENT|ORDER|SUB|USER)-/
+  const header = 'client_id,fee,is_bid,is_maker,order_id,price,quantity,subaccount_id,symbol,system_order_type,timestamp,trade_id,user_id,fee_asset'
+  const row = (trade: string) => `SYN-CLIENT-7${trade},0.01,true,false,SYN-ORDER-9${trade},10,2,SYN-SUB-4,SYN_USDC,USER,2026-01-05T09:00:0${trade}.250+00:00,${trade},SYN-USER-1,USDC`
+  const venue = upload(`${NAME}_trades.csv`, [header, row('1'), row('2')].join('\n'))
+  const log = upload(`${NAME}-log.csv`, `${OWN}\nfill,2026-01-05T09:00:01Z,SYN_USDC,buy,3,10,SYN-ORDER-91,1\n`)
+  const bad = upload(`${NAME}-bad.csv`, `${KRAKEN}\nbroken`)
+  /** Visible text, everything a screen reader is told, and every attribute. */
+  const clean = async (moment: string) => {
+    expect(await page.locator('body').ariaSnapshot(), moment).not.toMatch(HIDDEN)
+    expect(await page.evaluate(() => document.documentElement.outerHTML + document.title), moment).not.toMatch(HIDDEN)
+  }
+  // The answers of the calculation wait until the test lets them through.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    Worker.prototype.postMessage = function (this: Worker, message: any, transfer: any) {
+      const send = () => post.call(this, message, transfer)
+      if (message.call === 'analyze' && (window as any).hold) (window as any).release = send
+      else send()
+    }
+  })
+  await open(page)
+  await page.evaluate(() => { (window as any).hold = true })
+  await choose(page, venue, log, bad)
+  await expect(page.getByRole('button', { name: 'Remove Input 3' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => !!(window as any).release)).toBe(true)
+  await clean('before the first answer')
+  await page.evaluate(() => { (window as any).hold = false; (window as any).release() })
+  await expect(page.getByRole('alert')).toContainText('Input 3')
+  await clean('after a file that cannot be read')
+  await page.getByRole('button', { name: 'Remove Input 3' }).click()
+  await clean('while a file is removed')
+  await expect(page.getByText('Input 2: own log with 1 records')).toBeVisible()
+  await page.getByRole('button', { name: /^Conflict: 1/ }).click()
+  await page.locator('details').first().click()
+  await clean('with a result and an open finding')
+
+  // The notice comes before both buttons, also for a screen reader.
+  for (const name of ['Save report', 'Save full result as JSON'])
+    await expect(page.getByRole('button', { name })).toHaveAccessibleDescription(/^Keep saved files private\. They hold prices/)
+  expect(await page.evaluate(() => {
+    const notice = document.getElementById('private')!, buttons = [...notice.parentElement!.querySelectorAll('button')]
+    return buttons.length === 2 && buttons.every((b) => notice.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })).toBe(true)
+  const json = await saved(page, 'Save full result as JSON')
+  for (const file of [json, await saved(page, 'Save report')]) expect(file.toString()).not.toMatch(HIDDEN)
+
+  // Continuing asks for the missing file without its name, also for a result of 0.1.0rc2, which still holds names.
+  await page.reload()
+  await open(page)
+  await choose(page, { name: `${NAME}.json`, mimeType: 'application/json', buffer: json }, log)
+  await expect(page.getByRole('alert')).toContainText('backpack-trades-csv, 2 records')
+  await clean('while a file of an earlier result is missing')
+  const old = readFileSync(join(import.meta.dirname, '../../tests/saved/synthetic-result-0.1.0rc2-automatic-period.json'))
+  expect(old.toString()).toContain('SYNNAMEMARKER')
+  await page.reload()
+  await open(page)
+  await choose(page, { name: `${NAME}.json`, mimeType: 'application/json', buffer: old })
+  await expect(page.getByRole('alert')).toContainText('hyperliquid-fills-json, 2 records')
+  expect(await page.evaluate(() => document.documentElement.outerHTML)).not.toContain('SYNNAME')
 })

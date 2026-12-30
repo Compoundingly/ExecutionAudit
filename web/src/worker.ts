@@ -8,7 +8,7 @@ const sources = import.meta.glob<string>('../../src/execution_audit/**/*.py', {
 
 export type Request =
   | { id: number; call: 'start' }
-  | { id: number; call: 'analyze'; names: string[]; buffers: ArrayBuffer[]; settings: string }
+  | { id: number; call: 'analyze'; buffers: ArrayBuffer[]; settings: string }
   | { id: number; call: 'page'; sha256: string; comparison: string; records: string; outcome: string; start: number; count: number; onlyNew: boolean }
   | { id: number; call: 'columns'; sha256: string; separator: string }
   | { id: number; call: 'save'; sha256: string; kind: 'json' | 'html' }
@@ -34,12 +34,10 @@ async function start() {
 const memory = () => (python as any)._module.HEAPU8.length as number
 
 function analyze(request: Extract<Request, { call: 'analyze' }>) {
-  const names = python.toPy(request.names)
   const buffers = python.toPy(request.buffers.map((buffer) => new Uint8Array(buffer)))
   try {
-    return { text: session.analyze(names, buffers, request.settings) as string, memory: memory() }
+    return { text: session.analyze(buffers, request.settings) as string, memory: memory() }
   } finally {
-    names.destroy()
     buffers.destroy()
   }
 }

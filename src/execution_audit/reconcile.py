@@ -16,17 +16,19 @@ MATCH, CONFLICT, MISSING, AMBIGUOUS, NOT_COVERED = (
 )
 OUTCOMES = (CONFLICT, MISSING, AMBIGUOUS, NOT_COVERED, MATCH)
 
+EQUAL, DIFFERENT, UNCHECKED = "equal", "different", "unchecked"  # verdicts on the fee of linked fills
+
 INDEPENDENT = "own_log_against_venue"
 INTERNAL = "venue_against_itself"
 OWN_ONLY = "own_log_against_itself"
 
 RULES = {
-    "F1": "A fill in the own log and a fill at the venue with the same trade identifier must agree.",
+    "F1": "A fill in the own log and a fill at the venue with the same trade identifier must agree. A fee that cannot be compared is named as not checked.",
     "F2": "Fills without a trade identifier are compared per order, as totals.",
     "F3": "A fill without one certain partner is ambiguous. Possible partners are listed, never linked.",
-    "F4": "A fill without a partner is missing only if the other file proves it is complete at that time.",
+    "F4": "A fill without a partner is missing only if the other file is stated to be complete for that time, account and instrument.",
     "O1": "An order in both lists with the same identifier must agree.",
-    "O2": "An order without a partner is missing only if the other file proves it is complete at that time.",
+    "O2": "An order without a partner is missing only if the other file is stated to be complete for that time, account and instrument.",
     "O3": "The executed quantity, original minus remaining, must equal the sum of the order's fills.",
     "O4": "Fills whose order is not in the venue's order list: the list does not prove absence.",
     "O5": "One order cannot have two different final states.",
@@ -40,6 +42,7 @@ RULES = {
     "D8": "The file does not state whether these fills come from a system order.",
     "D9": "Fills from a system order of the venue are shown apart and stay out of fill rate, slippage and timing.",
     "D10": "Fills without a trade identifier in a file that normally gives one.",
+    "D11": "A complete period without a stated scope of records, accounts and instruments proves no absence.",
     "U1": "All compared quantities differ by the same factor, which suggests another unit.",
     "U2": "All compared times differ by the same offset, which suggests another time zone.",
 }
@@ -53,15 +56,16 @@ MIN_ROUNDED_DIGITS = 5
 class Finding:
     __slots__ = (
         "outcome", "rule", "comparison", "kind", "key", "time", "message", "fields",
-        "left", "right", "candidates", "candidate_count",
+        "left", "right", "candidates", "candidate_count", "fee",
     )
 
     def __init__(self, outcome, rule, comparison, kind, key, time, message="", fields=(),
-                 left=(), right=(), candidates=(), candidate_count=0):
+                 left=(), right=(), candidates=(), candidate_count=0, fee=None):
         self.outcome, self.rule, self.comparison, self.kind = outcome, rule, comparison, kind
         self.key, self.time, self.message, self.fields = key, time, message, fields
         self.left, self.right = left, right
         self.candidates, self.candidate_count = candidates, candidate_count
+        self.fee = fee  # (EQUAL, DIFFERENT or UNCHECKED, reason) if fills were linked
 
 
 class Note:
@@ -150,9 +154,8 @@ class Side:
         self.coverage = defaultdict(list)
         self.contradicting = set()
         for source in sources:
-            accounts = {(r.venue, r.account) for r in (*source.fills, *source.orders, *source.events)}
             for kind, coverage in source.coverage.items():
-                self.coverage[kind].append((accounts, coverage))
+                self.coverage[kind].append(coverage)
         self.fills = self.without_copies([f for s in sources for f in s.fills], "fill")
         self.orders = self.without_copies([o for s in sources for o in s.orders], "order")
         self.events = self.without_copies([e for s in sources for e in s.events], "event")
@@ -190,11 +193,8 @@ class Side:
         return kept
 
     def proves(self, kind, record, margin, *times):
-        """One file that holds this account must cover all the times, without a gap between them."""
-        return any(
-            (record.venue, record.account) in accounts and all(coverage.includes(t, margin) for t in times)
-            for accounts, coverage in self.coverage[kind]
-        )
+        """One file whose stated scope holds this record must cover all the times, without a gap between them."""
+        return any(coverage.covers(record) and all(coverage.includes(t, margin) for t in times) for coverage in self.coverage[kind])
 
 
 class Orderless:
@@ -473,11 +473,12 @@ class Reconciliation:
                 fields.append((field, a, b))
         if abs(own.time - venue.time) > self.margin:
             fields.append(("time", show_time(own.time), show_time(venue.time)))
-        fields += self.fee_difference([own], [venue])
+        fee, difference = self.compare_fees([own], [venue])
+        fields += difference
         self.watch(own, venue)
         self.add(CONFLICT if fields else MATCH, "F1", INDEPENDENT, "fill", own.trade_id, venue.time,
                  "The same fill is recorded differently." if fields else "", tuple(fields),
-                 (own.ref,), (venue.ref,))
+                 (own.ref,), (venue.ref,), fee=fee)
 
     def watch(self, own, venue):
         """Remember whether every pair differs by one factor or one time offset."""
@@ -488,17 +489,33 @@ class Reconciliation:
         self.offsets.append((own.time - venue.time, own.ref))
 
     @staticmethod
-    def fee_difference(own, venue):
-        """Compare fees only when both sides name the same single currency."""
-        a = {(c, k) for f in own for _, c, k in f.fees}
-        b = {(c, k) for f in venue for _, c, k in f.fees}
-        if len(a) != 1 or len(b) != 1 or (None, "trading") in a | b or not all(f.fees for f in (*own, *venue)):
-            return []
+    def compare_fees(own, venue):
+        """The verdict on the fees of linked fills, and the difference if there is one.
+
+        Compared are the amounts charged, with their sign, if every fill gives one and each side names one
+        currency. Everything else is unchecked and says why. An unchecked fee is never an agreement.
+        """
+        a, b = ({(c, k) for f in fills for _, c, k in f.fees} for fills in (own, venue))
+        nameless = [any(c is None for c, _ in found) for found in (a, b)]
+        reason = (
+            "Neither file gives a fee." if not a and not b
+            else "The own log gives no fee." if not a
+            else "The venue file gives no fee." if not b
+            else "Not every fill gives a fee." if not all(f.fees for f in (*own, *venue))
+            else "Neither file states the currency of its fee." if all(nameless)
+            else "The own log does not state the currency of its fee." if nameless[0]
+            else "The venue file does not state the currency of its fee." if nameless[1]
+            else "The fees have several currencies or parts." if len(a) > 1 or len(b) > 1
+            else "The two files give different kinds of fees." if min(a)[1] != min(b)[1]
+            else None
+        )
+        if reason:
+            return (UNCHECKED, reason), []
         (currency, _), (other, _) = *a, *b
         x, y = total(v for f in own for v, _, _ in f.fees), total(v for f in venue for v, _, _ in f.fees)
         if (x, currency) == (y, other):
-            return []
-        return [("fee" if currency == other else "fee_currency", f"{show(x)} {currency}", f"{show(y)} {other}")]
+            return (EQUAL, None), []
+        return (DIFFERENT, None), [("fee" if currency == other else "fee_currency", f"{show(x)} {currency}", f"{show(y)} {other}")]
 
     def compare_totals(self, waiting, used, unsure, touched):
         """Own fills without a trade identifier: compare per order, otherwise look for candidates."""
@@ -540,6 +557,7 @@ class Reconciliation:
         outcome, message = MATCH, ""
         if not self.precision.sums_agree(a, [(own, "quantity")], b, [(venue, "quantity")]):
             fields.append(("quantity", show(a), show(b)))
+            fee = UNCHECKED, "The quantities differ, so the fees were not compared."
             extra, other = (own, self.venue) if a > b else (venue, self.own)
             if all(other.proves("fill", f, self.margin, f.time) for f in extra):
                 outcome, message = CONFLICT, "The fills of this order do not add up to the same quantity."
@@ -557,11 +575,12 @@ class Reconciliation:
             sides = {f.side for f in own}, {f.side for f in venue}
             if sides[0] != sides[1]:
                 fields.append(("side", *("/".join(sorted(s)) for s in sides)))
-            fields += self.fee_difference(own, venue)
+            fee, difference = self.compare_fees(own, venue)
+            fields += difference
             if fields:
                 outcome, message = CONFLICT, "The totals of this order are recorded differently."
         self.add(outcome, "F2", INDEPENDENT, "fill", order_id, min(f.time for f in venue), message, tuple(fields),
-                 tuple(f.ref for f in own), tuple(f.ref for f in venue))
+                 tuple(f.ref for f in own), tuple(f.ref for f in venue), fee=fee)
 
     def look_for_candidates(self, loose, used, unsure, touched):
         """Venue fills of the same instrument and side within the tolerated time. Work stays linear."""

@@ -12,7 +12,9 @@ files = [Input(path.name, path.read_bytes()) for path in (
     Path("examples/synthetic-kraken-trades.csv"), Path("examples/synthetic-own-log.csv"))]
 settings = {
     "instruments": {"SYN/USD": "SYNUSD"},  # own name: the venue's name
-    "files": {files[0].sha256: {"complete_from": "2026-01-05T00:00:00Z", "complete_to": "2026-01-06T00:00:00Z"}},
+    "files": {files[0].sha256: {  # you state that the export is complete for this day and was not filtered
+        "complete_from": "2026-01-05T00:00:00Z", "complete_to": "2026-01-06T00:00:00Z",
+        "complete_scope": {"records": ["fill"], "accounts": "in_file", "instruments": "all"}}},
 }
 try:
     result = analyze(files, settings)
@@ -31,12 +33,12 @@ assert verify(saved)           # the saved result still has the hash it states
 
 | Name | What it does |
 |---|---|
-| `Input(name, data)` | One file: a label and its bytes. `.sha256` is its hash. The name is no part of the hashed result |
+| `Input(name, data)` | One file: a name for your own use and its bytes. `.sha256` is its hash. The name reaches no result, report or message |
 | `analyze(inputs, settings=None)` | Reads and compares the files. Gives a result, or raises `Question` or `ImportStopped`. Never half a result. The order of the files does not matter |
 | `result.content` | The result as plain dictionaries, lists and texts, see below |
 | `result.sha256` | Hash of the content. Same files, settings and version: same hash |
-| `result.as_json()` | The content with its hash and the file names, as bytes |
-| `render(result)` | The report as one HTML page without scripts or outside links, as bytes |
+| `result.as_json()` | The content with its hash, as bytes. `file_names` holds neutral labels, "File 1" and so on. It holds prices, sizes, times, identifiers and original rows: keep it private |
+| `render(result)` | The report as one HTML page without scripts or outside links, as bytes. Keep it private too |
 | `verify(data)` | Whether a saved JSON result has the hash it states. Not a signature: someone who changes the result can also write a new hash |
 | `Earlier(data)` | A saved JSON result to continue, see below |
 | `ImportStopped`, `Question` | `.code` for programs, `.message` for people, `.details` with more. `Question` is a kind of `ImportStopped`, so catch it first |
@@ -54,7 +56,8 @@ All are optional. The settings are part of the result, so another person can rep
 
 | Setting of one file | Meaning |
 |---|---|
-| `complete_from`, `complete_to` | You state that the file holds every record of this period, with time zone. Only then a record can be "missing" from it |
+| `complete_from`, `complete_to` | The period, with time zone, for which you state that the file is complete. Alone it proves nothing |
+| `complete_scope` | What that period holds for. Only inside it a record can be "missing". `records`: a list of `fill` and `order`. `accounts`: `in_file` for every account that occurs in the file, or a list of them. `instruments`: `all` if the file was not filtered, or a list of names as the result shows them. If one of the files has private account columns, a list of accounts also needs `files`, the hashes of all files, because neutral account names can change with them |
 | `ignore_fields` | Unknown columns to leave out |
 | `ordinary_types` | System order types that you state to be ordinary fills |
 | `mapping` | What the columns of any own log mean. Make it in the browser app and save it |
@@ -75,13 +78,14 @@ Numbers are texts with exact decimals. Times are UTC. A finding points to a reco
 | Key | Holds |
 |---|---|
 | `format`, `software`, `settings`, `rules` | What made this result, and the meaning of every rule |
-| `files` | Per file: number, hash, reader, accounts, record counts, first and last time, periods it can prove, `cut_off_at_row` if the venue cut it off |
+| `files` | Per file: number, hash, reader, accounts, instruments, record counts, first and last time, `coverage` (what you stated it is complete for), `cut_off_at_row` if the venue cut it off |
 | `summary` | Counts of the five outcomes per comparison and kind of record |
 | `independent` | `true` only if an own log was compared with a venue file |
-| `findings` | Every finding except matches: outcome, rule, identifier, time, message, `differences`, and the original rows in `left`, `right` and `candidates`. The own log, or the order, is `left` |
+| `findings` | Every finding except matches: outcome, rule, identifier, time, message, `differences`, and the original rows in `left`, `right` and `candidates`. The own log, or the order, is `left`. For linked fills `fee` has the `state` (`equal`, `different`, `unchecked`) and the `reason` |
 | `matches` | Every match in short form: rule, comparison, left and right as pairs of file number and row |
+| `fee_check` | How many linked fills, or orders compared as a total, had a fee that is `equal`, `different` or `unchecked`. For `unchecked` each `reason` has the number of `findings` and the positions in `matches`, counted from 0. A match with an unchecked fee agrees only in the other fields |
 | `not_compared`, `notes`, `about` | What was not compared and why, repeated records and other remarks on the data |
-| `metrics` | Fills, fees, fill rate, slippage and timing. What cannot be calculated says `"available": false` and names what it `needs` |
+| `metrics` | Fills, fees, fill rate, slippage and timing. `slippage_left_out` lists the orders with a decision price that no cost is given for, with reason and rows. What cannot be calculated says `"available": false` and names what it `needs` |
 
 ## Adding files to an earlier result
 A saved result holds the settings and hashes, not the files. Give the same files again, together with the new ones.

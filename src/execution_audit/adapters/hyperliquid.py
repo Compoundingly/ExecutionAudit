@@ -5,6 +5,7 @@ Contract, from the venue's public API documentation:
 - a fill's fee is the total in feeToken; a negative fee is a rebate
 - an order's origSz is the quantity when placed and sz the quantity that remained
 - both lists return the newest rows up to a limit, so nothing before the oldest row is provable
+- a file does not show whether it was filtered, so it proves no complete period by itself
 Measured, see docs/evidence/FEASIBILITY.md:
 - orders with fills can be absent from the order list even when they are recent, so the order list
   never proves by itself that an order is absent
@@ -13,12 +14,12 @@ from types import SimpleNamespace
 
 from ..errors import ImportStopped
 from ..model import (
-    BUY, CANCELLED, FILLED, OPEN, REJECTED, SELL, VENUE_FILE, Coverage, Fill, Order, Source,
+    BUY, CANCELLED, FILLED, OPEN, REJECTED, SELL, VENUE_FILE, Fill, Order, Source,
 )
 from ..values import number, utc_milliseconds
 from .common import check_fields, not_negative, one_of, positive, present
 
-VERSION = "1"
+VERSION = "2"  # 2: no complete period is assumed any more
 CHECKED = "2026-12-26"
 DOCUMENTATION = "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint"
 VENUE = "hyperliquid"
@@ -71,13 +72,7 @@ def load_fills(data, sha256, header, rows, first_row, ignored):
             liquidity=one_of(row["crossed"], {True: "taker", False: "maker"}, "liquidity", where),
             fees=((number(row["fee"], where), name(row["feeToken"], "feeToken", where), "trading"),),
         ))
-    times = [fill.time for fill in source.fills]
     source.row_limit = ROW_LIMIT
-    source.coverage["fill"] = Coverage(
-        min(times), max(times),
-        "The venue returns its newest fills without gaps, so the file is complete between its own "
-        "oldest and newest fill. Not true if the file was filtered.",
-    )
     return source
 
 
