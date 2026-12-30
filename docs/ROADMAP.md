@@ -5,13 +5,13 @@ No dates are promised. What works today is in the [readme](../README.md).
 An independent product review of 0.1.0rc2 set this order. The numbers are criteria for a decision, not deadlines. Open points and their state: [what version 0.1 does not prove](evidence/NOT-VERIFIED.md).
 
 ## 1. Correct first: no false accusation, no known disclosure
-Done in 0.1.0rc3, except the last line.
+Done in 0.1.0rc3.
 - a file proves absence only for a period and a scope that the user states
 - no slippage for an order whose side is disputed
 - a fee that could not be compared is shown as not checked
 - the usual definition of the median
 - no file names on the page or in saved files, and a notice before saving
-- open: a new independent program for the changed rules, see [G1](evidence/G1-recomputation.md)
+- a new independent program agrees with the changed rules, see [G1](evidence/G1-recomputation.md)
 
 Real files are for people to try only after this step.
 

@@ -50,7 +50,7 @@ New here? [One-page guide](docs/GUIDE.md): which file to download where, and wha
 ## Why trust a finding
 - The calculation core uses only the Python standard library, exact decimals and no AI.
 - Eleven written [guarantees](docs/SPEC.md#guarantees-and-how-they-are-checked) are tied to tests. For each one, the code is broken once on purpose to show that a test notices.
-- Two programs, written by another AI model from the rules alone, [gave the same results on 280 invented cases](docs/evidence/G1-recomputation.md). They do not cover every rule, and the rules changed with 0.1.0rc3 still wait for a new one.
+- Three programs, written by another AI model from the rules alone, [give the same results on 360 invented cases](docs/evidence/G1-recomputation.md). They do not cover every rule.
 - It has been [compared with a general language model](docs/evidence/G3-language-model.md) on three invented cases. The advantage was not clear: the model, writing its own programs, pointed at every planted error too. Here the answer was the same every time; the model's changed in two cases.
 - Automated tests record the browser's requests, and run the app offline, to show that [records stay on the device](docs/evidence/R4-privacy.md).
 

@@ -80,7 +80,7 @@ def product(case, rules=None, current=False):
         return [f"{names[sha256]}:{row}" for sha256, row in refs]
 
     findings = [{"rule": f.rule, "comparison": f.comparison, "outcome": f.outcome, "left": rows(f.left),
-                 "right": rows(f.right), "differences": [list(d) for d in f.fields],
+                 "right": rows(f.right), "differences": [currencies(d) if current else list(d) for d in f.fields],
                  **({"fee": [f.fee[0], REASONS[f.fee[1]]]} if current and f.fee else {})}
                 for f in result.work.findings if (f.rule in rules if rules else f.rule not in LEFT_OUT)]
     if rules:
@@ -105,6 +105,12 @@ def product(case, rules=None, current=False):
             for m in orders["slippage"]},
         "sent_to_first_fill": {"orders": timing["orders"], **timing["milliseconds"]} if timing["available"] else None,
     }
+
+
+def currencies(difference):
+    """In a fee_currency difference RULES.md asks for the currencies. The product writes the amounts in front of them."""
+    name, *values = difference
+    return [name, *(v.split()[-1] for v in values)] if name == "fee_currency" else [name, *values]
 
 
 def flat(value, path=""):

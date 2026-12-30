@@ -34,8 +34,7 @@ The app asks, says "unknown" or names its basis at these points.
 - whether anyone uses it more than once
 
 ## Not independently checked
-- the rules changed with 0.1.0rc3: what proves absence, the verdict on fees, disputed sides in slippage, and the median. They are checked by the project's own tests. Rules and cases for a new independent program are [prepared](G1-recomputation.md)
-- An independent audit read version 0.1.0.dev3 and found three blocking errors and several smaller ones. All were corrected before publication. A targeted review confirmed the three; the corrections of the smaller ones are checked by the project's own tests only. The code added since then has not been audited by anyone outside its own development: the Backpack readers, the neutral names for accounts and orders, the mapping of columns, and adding files to an earlier result
+- An independent audit read version 0.1.0.dev3 and found three blocking errors and several smaller ones. All were corrected before publication. A targeted review confirmed the three; the corrections of the smaller ones are checked by the project's own tests only. The code added since then has not been audited by anyone outside its own development: the Backpack readers, the neutral names for accounts and orders, the mapping of columns, adding files to an earlier result, and the changes of 0.1.0rc3 apart from their rules, which were [recomputed](G1-recomputation.md)
 - The independent recomputation leaves out what [its page](G1-recomputation.md) lists, among it fills that name no order and fills of a system order
 - The advantage over a general language model in finding errors: [compared, not clear](G3-language-model.md)
 

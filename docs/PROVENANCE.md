@@ -16,7 +16,7 @@ Where everything in this repository comes from. Add a line in the same pull requ
 | Meaning of the client identifier, the system order type and the order identifier of a Backpack fill | public API documentation of the venue, "Get fill history", read 2026-12-27: `clientId` is the client id of the order; `systemOrderType` is the type of system order that triggered the fill, one of six, or null; `orderId` is always given. The fee is described only as the fee charged on the fill, so no meaning is given to a negative one | facts only |
 | `USER` and the spelling of the system order types in the Backpack website export | seen in one real export and reported by its owner; the meaning of `USER` from the public API documentation of the venue, origin `O` of the order update stream, read 2026-12-28. The venue explains neither for the export | facts only |
 | Binance, Bybit and Interactive Brokers columns | public third-party parsers and examples, BittyTax (AGPL-3.0) among them, no code copied | facts only |
-| `tests/recompute/independent.py`, `independent_backpack.py` | written by OpenAI Codex for this project, from the rules in `tests/recompute/`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
+| `tests/recompute/independent.py`, `independent_backpack.py`, `independent_rc3.py` | written by OpenAI Codex for this project, from the rules in `tests/recompute/`, `docs/OWN-LOG.md` and invented cases | Apache-2.0 |
 
 Build dependency: `actions/checkout` by GitHub, MIT, pinned to a commit. Community files and `tools/` were written for this project.
 
