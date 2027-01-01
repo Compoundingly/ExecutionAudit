@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ask } from './core'
 import { Metrics } from './Metrics'
-import { COMPARISON, LABEL, OUTCOMES, type Evidence, type Finding, type Outcome, type Overview, type Scope, type Settings, type SourceFile } from './types'
+import { COMPARISON, LABEL, MEANING, OUTCOMES, type Evidence, type Finding, type Outcome, type Overview, type Scope, type Settings, type SourceFile } from './types'
 
 type Choice = { comparison: string; records: string; outcome: Outcome }
 const PAGE = 25
@@ -23,7 +23,7 @@ export function Results(props: { overview: Overview; settings: Settings; onSetti
   return (
     <>
       <section>
-        <h2>Result</h2>
+        <h2 tabIndex={-1}>Result</h2>
         {!content.independent && (
           <p className="ask">This is not an independent reconciliation. That needs an own log and a venue file.</p>
         )}
@@ -138,6 +138,8 @@ function Save({ hash }: { hash: string }) {
 function Findings({ sha256, choice, names, onlyNew }: { sha256: string; choice: Choice; names: Record<string, string>; onlyNew: boolean }) {
   const [start, setStart] = useState(0)
   const [page, setPage] = useState<{ total: number; findings: Finding[] } | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const turn = (to: number) => { setStart(to); heading.current?.focus() } // the list starts again at its top
   useEffect(() => {
     let current = true
     void ask<string>({ call: 'page', sha256, ...choice, start, count: PAGE, onlyNew })
@@ -148,15 +150,16 @@ function Findings({ sha256, choice, names, onlyNew }: { sha256: string; choice: 
   const end = Math.min(start + PAGE, page.total)
   return (
     <section>
-      <h2>{LABEL[choice.outcome]}: {COMPARISON[choice.comparison]!.title}, {choice.records}s</h2>
+      <h2 ref={heading} tabIndex={-1}>{LABEL[choice.outcome]}: {COMPARISON[choice.comparison]!.title}, {choice.records}s</h2>
+      <p>{MEANING[choice.outcome]}</p>
       <div className="findings">
         {page.findings.map((finding, index) => <Item key={start + index} finding={finding} names={names} />)}
       </div>
       {page.total > PAGE && (
         <nav className="pages">
-          <button className="second" disabled={!start} onClick={() => setStart(start - PAGE)}>Previous</button>
+          <button className="second" disabled={!start} onClick={() => turn(start - PAGE)}>Previous</button>
           <span>{start + 1} to {end} of {page.total.toLocaleString('en')}</span>
-          <button className="second" disabled={end >= page.total} onClick={() => setStart(start + PAGE)}>Next</button>
+          <button className="second" disabled={end >= page.total} onClick={() => turn(start + PAGE)}>Next</button>
         </nav>
       )}
     </section>

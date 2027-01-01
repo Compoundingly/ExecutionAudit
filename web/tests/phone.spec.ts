@@ -23,6 +23,7 @@ async function usable(page: Page) {
 
 test('from the first tap to the saved report', async ({ page }) => {
   await open(page)
+  for (const question of await page.locator('summary').all()) await question.tap()
   await usable(page)
   await page.getByRole('button', { name: 'Try it with invented data' }).tap()
   await page.getByLabel('SYN/USD in the own log is').selectOption('SYNUSD')

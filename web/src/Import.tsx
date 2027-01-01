@@ -28,8 +28,8 @@ export function Import(props: { disabled: boolean; onFiles: (files: File[]) => v
           }}
         />
       </label>
-      <span>or drop them here: Kraken or Backpack trades CSV, Hyperliquid or Backpack fills or order history JSON, own log CSV. To go on with an earlier analysis, choose its saved JSON result, its files and the new files together.</span>
-      <button className="link" disabled={props.disabled} onClick={props.onExample}>Try it with invented data</button>
+      <span>or drop them here</span>
+      <button className="second" disabled={props.disabled} onClick={props.onExample}>Try it with invented data</button>
     </section>
   )
 }

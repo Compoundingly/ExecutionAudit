@@ -76,7 +76,7 @@ export function Mapping(props: { file: string; name: string; problem?: Problem; 
 
   return (
     <section className="ask" role={props.problem ? 'alert' : undefined}>
-      <h2>What do the columns of your log mean?</h2>
+      <h2 tabIndex={-1}>What do the columns of your log mean?</h2>
       <p><strong>{props.name}</strong></p>
       {props.problem && <p>{props.problem.message}</p>}
       <p>Only for the log of your own system. A file from an exchange is not an own log, even if its columns could be named here.</p>

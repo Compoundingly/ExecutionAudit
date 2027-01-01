@@ -255,3 +255,70 @@ test('what is not proven or not checked is said, and a statement holds only for 
   await page.getByRole('button', { name: 'Take back' }).click()
   await expect(count('Missing')).toHaveText('0')
 })
+
+test('the first page explains files, own log, outcomes and limits, and its example log can be read', async ({ page }) => {
+  await open(page)
+  for (const question of ['Which files can I use?', 'What do the answers mean?', 'What can it not tell me?', 'What does an own log look like?'])
+    await page.getByText(question).click()
+  await expect(page.getByText('You stated that the other file holds every record of this period')).toBeVisible()
+  await expect(page.getByText('tested mostly on invented records')).toBeVisible()
+  const log = await saved(page, 'Save an example log')
+  expect(log.toString()).toBe(readFileSync(join(examples, 'synthetic-own-log.csv'), 'utf8'))
+  const version = /__version__ = "(.+)"/.exec(readFileSync(join(examples, '../src/execution_audit/__init__.py'), 'utf8'))![1]
+  await expect(page.getByText(`Version ${version}.`)).toBeVisible()
+  // A link that replaced the page would drop the chosen files.
+  for (const link of await page.getByRole('link').all()) await expect(link).toHaveAttribute('target', '_blank')
+
+  await choose(page, { name: 'synthetic-own-log.csv', mimeType: 'text/csv', buffer: log })
+  await expect(page.getByText('This is not an independent reconciliation.')).toBeVisible()
+  await expect(page.getByText('Which files can I use?')).toHaveCount(0)
+})
+
+test('the keyboard alone is enough from the first page to an original row', async ({ page, isMobile, browserName }) => {
+  test.skip(isMobile, 'phones have no Tab key')
+  const on = (name: string | RegExp) => page.locator(':focus').and(page.getByLabel(name).or(page.getByRole('button', { name })).or(page.locator('summary', { hasText: name })))
+  const tabTo = async (name: string | RegExp) => {
+    for (let i = 0; i < 40 && !(await on(name).count()); i++) await page.keyboard.press('Tab')
+    await expect(on(name)).toHaveCount(1)
+  }
+  const focused = (name: string) => expect(page.getByRole('heading', { name, exact: true })).toBeFocused()
+  await open(page)
+  await tabTo('Try it with invented data')
+  await page.keyboard.press('Enter')
+  await focused('A question before we continue')
+  await tabTo('SYN/USD in the own log is')
+  if (browserName === 'webkit') await page.getByLabel('SYN/USD in the own log is').selectOption('SYNUSD') // opens a list of the system
+  else await page.keyboard.press('ArrowDown')
+  await expect(page.getByLabel('SYN/USD in the own log is')).toHaveValue('SYNUSD')
+  await tabTo('Continue')
+  await page.keyboard.press('Enter')
+  await focused('Result')
+  await tabTo('All of them. The file was not filtered')
+  await page.keyboard.press('Space')
+  await tabTo('Yes, that is true')
+  await page.keyboard.press('Enter')
+  await focused('Result')
+  await tabTo(/^Missing: 1, Own log against venue, fills/)
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('You stated that the other file holds every record of this period')).toBeVisible()
+  await tabTo(/SYNTHETIC-T9/)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.original').first()).toBeVisible()
+  // What was pressed disappears: the focus goes on to what is left.
+  await page.getByRole('button', { name: 'Remove Input 2' }).focus()
+  await page.keyboard.press('Enter')
+  await focused('Result')
+  await page.getByRole('button', { name: 'Remove Input 1' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Choose files')).toBeFocused()
+})
+
+test('the next page of a long list starts at its top', async ({ page }) => {
+  const rows = Array.from({ length: 30 }, (_, i) => `SYN-T${i},O${i},SYNUSD,2026-01-05 09:00:${String(i).padStart(2, '0')},buy,limit,1,1,0,1,0,,`)
+  const log = Array.from({ length: 30 }, (_, i) => `fill,2026-01-05T09:00:${String(i).padStart(2, '0')}Z,SYNUSD,buy,1,1,O${i},SYN-T${i}`)
+  await open(page)
+  await choose(page, upload('synthetic-venue.csv', [KRAKEN, ...rows].join('\n')), upload('synthetic-own.csv', [OWN, ...log].join('\n')))
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.getByText('26 to 30 of 30')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Match: Own log against venue, fills' })).toBeFocused()
+})

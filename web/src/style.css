@@ -15,6 +15,10 @@ button.link { background: none; border: 0; color: var(--blue); text-decoration: 
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible, .button:focus-within { outline: 3px solid #f0a93b; outline-offset: 2px; }
 .files { list-style: none; padding: 0; margin: .5rem 0; } .files li { display: flex; gap: 1rem; align-items: baseline; }
+ol, ul { margin: .3rem 0 .7rem; padding-left: 1.4rem; }
+pre { background: var(--back); border-radius: 6px; padding: .6rem; margin: .3rem 0 .7rem; font-size: .85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meanings { margin: .3rem 0; } .meanings dt { color: inherit; font-weight: 600; } .meanings dd { font-family: inherit; margin-bottom: .5rem; }
+footer { color: var(--soft); font-size: .88rem; } footer p { margin: .2rem 0; } a { color: var(--blue); }
 .status:empty { display: none; }
 .ask { border-left: 6px solid var(--amber); } .stop { border-left: 6px solid var(--red); }
 p.ask, p.stop { padding-left: .8rem; }

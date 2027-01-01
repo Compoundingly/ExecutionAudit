@@ -3,7 +3,7 @@
 Until version 1.0, a result can change between versions. A line that begins with **Result** says when this happens.
 
 ## 0.1.0, not released yet
-Release candidate: 0.1.0rc3. Public previews since 2026-12-26: 0.1.0.dev4, dev5, dev6, 0.1.0rc1 and 0.1.0rc2.
+Release candidate: 0.1.0rc4. Public previews since 2026-12-26: 0.1.0.dev4, dev5, dev6, 0.1.0rc1, 0.1.0rc2 and 0.1.0rc3.
 
 ### Reads
 - Kraken trades export (CSV), Hyperliquid fills and order history (JSON), Backpack trades export (CSV), Backpack fills and order history (JSON)
@@ -16,6 +16,13 @@ Release candidate: 0.1.0rc3. Public previews since 2026-12-26: 0.1.0.dev4, dev5,
 - saves a report (HTML) and a full result (JSON), with a hash that is the same for the same files, settings and version
 - continues an earlier result with more files and lists what is new or changed
 - works in the browser without sending records, on the command line, and through a [Python API](docs/PYTHON-API.md)
+
+### Changed with 0.1.0rc4
+Only the browser app. Every finding and number stays as in 0.1.0rc3; the version is part of a result, so its hash is another one.
+- the first page says which files can be used, what an own log looks like, what the five outcomes mean and what the app cannot tell, and saves an example log
+- above every list of findings stands what its outcome means
+- with a keyboard, the next step has the focus after every answer. Before, the focus was lost and went back to the top of the page
+- the page names its version and links to the guide, the open points and the way to report a problem
 
 ### Changed with 0.1.0rc3
 - **Result:** Hyperliquid fills are no longer taken to be complete between their first and last row. A filtered file gave a false "missing". Reader version 2
@@ -37,4 +44,4 @@ Release candidate: 0.1.0rc3. Public previews since 2026-12-26: 0.1.0.dev4, dev5,
 - phone layout: readable tables and larger controls
 
 ### Not proven
-One real Backpack website export was imported by its owner. No real Kraken export, no comparison of an own log with a venue's file, both real, and no real phone was tried. The full list: [what version 0.1 does not prove](docs/evidence/NOT-VERIFIED.md).
+One real Backpack website export was imported by its owner. No real Kraken export, no comparison of an own log with a venue's file, both real, and no real Android phone was tried. One iPhone was, with invented records. The full list: [what version 0.1 does not prove](docs/evidence/NOT-VERIFIED.md).
