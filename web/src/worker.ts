@@ -28,7 +28,7 @@ async function start() {
   session = python.runPython(
     'import sys; sys.path.insert(0, "/core"); from execution_audit.session import Session; Session()',
   )
-  return { python: python.version, memory: memory() }
+  return { version: python.runPython('import execution_audit; execution_audit.__version__') as string, memory: memory() }
 }
 
 const memory = () => (python as any)._module.HEAPU8.length as number

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ask } from './core'
 import { EXAMPLE, EXAMPLE_SETTINGS } from './example'
+import { Footer, Help } from './Help'
 import { Files, Import, type Chosen } from './Import'
 import { Mapping } from './Mapping'
 import { Questions } from './Questions'
@@ -12,6 +13,7 @@ const EMPTY: Settings = { instruments: {}, files: {} }
 
 export function App() {
   const [runtime, setRuntime] = useState<'loading' | 'ready' | string>('loading')
+  const [version, setVersion] = useState('')
   const [files, setFiles] = useState<Chosen[]>([])
   const [settings, setSettings] = useState<Settings>(EMPTY)
   const [answer, setAnswer] = useState<Answer | null>(null)
@@ -22,8 +24,14 @@ export function App() {
   const last = useRef(0) // number of the last file chosen; a number is never used twice
 
   useEffect(() => {
-    ask({ call: 'start' }).then(() => setRuntime('ready'), (error: Error) => setRuntime(error.message))
+    ask<{ version: string }>({ call: 'start' }).then((started) => { setVersion(started.version); setRuntime('ready') }, (error: Error) => setRuntime(error.message))
   }, [])
+
+  // What was pressed is gone or switched off by then. Without this, the keyboard and a screen reader start again at the top.
+  useEffect(() => {
+    if (busy || runtime !== 'ready' || !latest.current || document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>(files.length ? 'main h2' : 'input[type=file]')?.focus()
+  }, [answer, busy, renaming])
 
   async function run(nextFiles: Chosen[], nextSettings: Settings) {
     const turn = ++latest.current
@@ -77,6 +85,7 @@ export function App() {
         onFiles={(added) => run([...files, ...number(added)], settings)}
         onExample={() => run(number(EXAMPLE()), EXAMPLE_SETTINGS)}
       />
+      {!files.length && <Help />}
       <Files files={files} overview={answer && 'content' in answer ? answer : null} onRemove={remove} />
       <p role="status" className="status">
         {runtime === 'loading' ? 'Preparing the calculation part, about 14 MB the first time.' : busy ? 'Checking the records.' : ''}
@@ -98,6 +107,7 @@ export function App() {
           <Results key={answer.sha256} overview={answer} settings={settings} onSettings={(next) => run(files, next)} onRename={setRenaming} />
         </div>
       )}
+      <Footer version={version} />
     </main>
   )
 }

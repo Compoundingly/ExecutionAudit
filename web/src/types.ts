@@ -118,6 +118,13 @@ export type Finding = {
 export const LABEL: Record<Outcome, string> = {
   conflict: 'Conflict', missing: 'Missing', ambiguous: 'Ambiguous', not_covered: 'Not covered', match: 'Match',
 }
+export const MEANING: Record<Outcome, string> = {
+  conflict: 'Both sides describe the same order or fill, but they disagree, for example about the price. Compare the original rows.',
+  missing: 'You stated that the other file holds every record of this period, and this one is not in it.',
+  ambiguous: 'It may belong to more than one record, or it names no identifier. Nothing is proven.',
+  not_covered: 'The other file does not have it, and cannot show whether it should. This alone is no error.',
+  match: 'Both sides have the record, and everything that could be compared agrees.',
+}
 export const COMPARISON: Record<string, { title: string; left: string; right: string }> = {
   own_log_against_venue: { title: 'Own log against venue', left: 'Own log', right: 'Venue' },
   venue_against_itself: { title: "Venue's own lists against each other", left: 'Venue order', right: 'Venue fills' },

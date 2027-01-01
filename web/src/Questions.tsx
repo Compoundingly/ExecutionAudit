@@ -12,7 +12,7 @@ export function Questions(props: { answer: Stopped; names: Record<string, string
   const answer = (next: object) => props.onAnswer({ ...props.settings, files: { ...props.settings.files, [file!]: { ...own, ...next } } })
   return (
     <section className={problem.kind === 'question' ? 'ask' : 'stop'} role="alert">
-      <h2>{problem.kind === 'question' ? 'A question before we continue' : 'This file cannot be used'}</h2>
+      <h2 tabIndex={-1}>{problem.kind === 'question' ? 'A question before we continue' : 'This file cannot be used'}</h2>
       {file && <p><strong>{names[file]}</strong></p>}
       <p>{problem.message}</p>
       {problem.code === 'unknown_field' && file && fields && (
