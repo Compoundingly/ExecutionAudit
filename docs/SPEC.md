@@ -117,7 +117,7 @@ Formal proof is not used. The core only reads files and holds no money, its rule
 - **Why:** no installation for non-programmers, records stay local, one implementation of the calculations. The cost is a first download of about 14 MB. Polars or Rust come later only if a measured limit requires them.
 
 ## Privacy
-Imported records are processed on the device only. The app sends no request that contains, or is caused by, user data. No analytics, remote fonts, content networks or error reporting. Nothing is stored after the tab closes unless the user chooses to save. This is enforced by a browser security policy and by tests, not only promised.
+Imported records are processed on the device only. The app sends no request that contains, or is caused by, user data. The app has no analytics, remote fonts, content networks or error reporting. The host of a published copy can add technical reports about failed connections, see [R4](evidence/R4-privacy.md). Nothing is stored after the tab closes unless the user chooses to save. This is enforced by a browser security policy and by tests, not only promised.
 
 The names of files can hold a person or an account. They are not shown, not saved and not passed to the calculation: the app calls the files "Input 1", "Input 2" in the order they were chosen, and "File 1", "File 2" in a result. A saved report or result holds prices, sizes, times, identifiers, settings and original rows. The app and the command line say so before anything is saved.
 

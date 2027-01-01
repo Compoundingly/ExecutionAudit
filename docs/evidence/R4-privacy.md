@@ -12,9 +12,17 @@ Status 2026-12-29, 0.1.0rc3: yes, in every case tested. Tests: `web/tests/privac
 | 6. Notice before saving | The notice stands before both buttons and is read out with each of them | Yes |
 | 7. Negative control | A separate test build sends the file name to its own server | The recording catches it |
 
+## On a published preview
+Status 2026-12-31: a controlled preview of 0.1.0rc3 (commit `1930344`) is online at an unlisted address. The website side ran the live check of this repository there and reported 24 of 24 tests passed. This is their report. It was not repeated by the product side, which cannot reach the address from its test environment.
+
+- The number fits: the suite has 26 tests for Chromium and the Android profile, and two of them run only on a local build.
+- Included: every served file equals the built one, the security headers, checks 1, 2, 4, 5 and 6 above, and the whole workflow with invented data.
+- Not included: working offline (check 3) and the negative control (check 7), which need a local server. Firefox, WebKit and the iPhone profile. The Chromium used was older than the one this repository pins.
+
 ## Not covered
 - Browser extensions, the operating system, other programs, and copies of files the user saves.
 - The browser's own services, for example spelling or synchronisation.
 - The policy allows requests to the app's own origin, because the runtime loads from there. That the app sends nothing there after loading is shown by check 2, not enforced by the policy.
+- What the host of a published copy adds. Some hosts, Cloudflare among them, send the headers `NEL` and `Report-To`. With these a browser that supports them can tell the host about a failed connection to the page: its address, the kind of error, and as with every request the visitor's network address. The app cannot switch this off, its security policy does not apply to it, and the recording in check 2 does not see it. Such a report holds no record, because the app never puts one into a request or an address.
 - A changed copy of the app on someone else's server.
 - Memory: the test does not check whether the browser or the system writes memory to disk.

@@ -1,6 +1,6 @@
 # What version 0.1 does not prove
 
-Status 2026-12-29, version 0.1.0rc3. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
+Status 2027-01-01, version 0.1.0rc3. This page collects what is open, so that nothing has to be read between the lines. Something leaves this list only with a linked result.
 
 ## Never tried with real data
 | Requirement | What exists instead |
@@ -29,8 +29,8 @@ The app asks, says "unknown" or names its basis at these points.
 - the text and form of the warning row of a file that was cut off. The recognition is tested on invented rows. A last row that is neither a fill nor a recognized warning stops the import with a question. If the venue cut a file without any warning row, the app could not notice
 
 ## Not tried by people or on their devices
-- a real phone, Safari itself, an ordinary laptop, screen readers. Tested are the three browser engines and two phone profiles in continuous integration
-- whether people without programming knowledge understand the result. A test with five people is prepared and follows after a web preview
+- **pending:** a real phone, Safari itself, an ordinary laptop, screen readers. Tested are the three browser engines and two phone profiles in continuous integration. An emulated phone is not a phone
+- **pending:** whether people without programming knowledge understand the result. A test with five people is prepared. The preview it needs is online, and nobody has taken part yet
 - whether anyone uses it more than once
 
 ## Not independently checked
@@ -40,7 +40,7 @@ The app asks, says "unknown" or names its basis at these points.
 
 ## Not tried in operation
 - a rehearsal of the [review rules](../REVIEW.md) with a suspicious test contribution in a disposable environment. It was planned, and no result is recorded
-- the live check against a published web copy. It has run only against the local build
+- the published copy beyond the [reported live check](R4-privacy.md#on-a-published-preview) of a controlled preview: working offline there, Firefox, WebKit and the iPhone profile, and a repetition by the product side. The final address needs its own check
 - a pull request from another account. The settings that should hold it back were read back, and the first genuine outside contribution is the test: before anything is approved, its workflow runs must be waiting and it must not be mergeable by its author
 - speed in the browser since version 0.1.0.dev4, and at any time with a Backpack website export, a mapped log or an earlier result. Natively, an invented Backpack export of 200,000 fills took 6.5 seconds
 
