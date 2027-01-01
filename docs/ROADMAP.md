@@ -16,7 +16,8 @@ Done in 0.1.0rc3.
 Real files are for people to try only after this step.
 
 ## 2. Try it with real records and real people
-Everyone keeps their files on their own device. A defect is reported with invented rows that show the same thing.
+Nothing in this step is done yet. The web preview it needs is online since 2026-12-31. The first round uses invented records only. After that, everyone keeps their files on their own device. A defect is reported with invented rows that show the same thing.
+- the whole workflow on a real iPhone and a real Android phone
 - a real Backpack export against an own log that was recorded independently, and a current real Kraken export
 - five people who trade: at least four finish the first check without help and can say why "not covered" is not "missing"
 - the whole workflow with a keyboard and with a screen reader
@@ -27,7 +28,8 @@ If a line is missed, the cause is corrected or the scope is reconsidered. No fun
 
 ## 3. Make it easy to reach
 - a page that shows an example with invented records, how to prepare an own log, and the limits before a result from one file only
-- the published copy is compared with the tested build, records leave no trace on it, and it works offline once loaded
+- the published copy is compared with the tested build, records leave no trace on it, and it works offline once loaded. Reported as passed for a controlled, unlisted preview of 0.1.0rc3, except offline, see [R4](evidence/R4-privacy.md#on-a-published-preview). To be repeated at the final address
+- a host that adds no error reports of its own, or a sentence about them on the page
 - the final name, and the release itself, are decisions of the project's owner
 
 ## 4. Grow only with repeat use

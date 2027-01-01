@@ -1,6 +1,6 @@
 # The whole workflow on phone profiles
 
-Status 2026-12-26: works on both profiles tested. No real phone has been used yet.
+Status 2026-12-26: works on both profiles tested. No real phone has been used yet: this is pending, also after the web preview went online on 2026-12-31.
 
 Tests: `web/tests/phone.spec.ts` and every test in `web/tests/workflow.spec.ts`, on the production build in continuous integration.
 
